@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.8.1
+
+First public release.
+
+- Views: Default, Machine, Status and Flat, with an optional Tree of chats under each workspace.
+- Four presets (Paseo, Organised, Dense, Triage) with a live preview. Each keeps your changes.
+- Groups for projects, workspaces and chats, and Spaces with a bar at the bottom of the sidebar.
+- Drag order for every list with mouse, touch or keyboard, or sort by newest or recent.
+- Label styles, colours, rules and automatic labels on top of Paseo's own labels.
+- Pin new chats automatically (off by default).
+- Inbox strip, status chips, Older fold, sticky headers and hover cards.
+- Seven colour sets, custom colours, icons and a Size slider from 80% to 130%.
+- `sidebar_*` agent tools with a switch per action.
+- A device can keep its own order or its own look.
+- Metadata keys that let other plugins show a status line or raise a row.

@@ -1,0 +1,147 @@
+# BetterSidebar
+
+A sidebar for [Paseo](https://paseo.sh) with Spaces, groups and drag order: switch between sets of projects, file them in folders of your own, and put everything in the order you want.
+
+<img src="assets/sidebar.png" width="360" alt="The sidebar in a dark theme: a pinned workspace, the groups Shop and Apps with their projects, labels on the rows, and the Spaces bar at the bottom">
+
+## Get started
+
+1. Pick **one machine**, the one that is online most, and install it there:
+
+   ```bash
+   paseo plugin add git:mrdastt/better-sidebar
+   ```
+
+2. Open Settings > Sidebar > Sidebar view and choose **BetterSidebar**.
+3. Pick a preset under Settings > Plugins > BetterSidebar, or keep the default look, which matches Paseo's own sidebar.
+
+### Install it on one machine only
+
+That machine keeps your groups, Spaces and order. Every computer, browser and phone connected to it shows the same sidebar, with projects from every machine you connect to. There is nothing else to set up.
+
+Don't install it on a second machine. Each install keeps its own arrangement and they don't sync with each other, so your sidebar could change depending on which machine is online.
+
+To go back, choose the default view in the same setting; your arrangement is kept. BetterSidebar needs Paseo 0.19.0 or later, on the machine and in the app.
+
+## Features
+
+### Groups
+
+Groups are folders of your own. They hold projects, workspaces and single chats, from any machine. Make one from a row's menu, then drag more into it.
+
+<img src="assets/groups.gif" width="640" alt="A new group is made from a project's menu, and a second project is dragged into it">
+
+### Spaces
+
+A Space shows only the groups and projects you pick. Make the first one from the **All** menu above the list. A bar at the bottom then shows your Spaces and a + for the next one. Click one to switch. Right-click it, or long-press on touch, to rename it or change its icon and color.
+
+<img src="assets/spaces.gif" width="640" alt="Clicking through the Spaces bar changes the list, then a new Space gets a name and an emoji icon">
+
+### Drag to reorder
+
+Drag projects, workspaces, chats, groups and machines. On touch, hold and then move. With the keyboard, press Alt+Enter on a row and use the arrow keys. A list can also sort itself by newest or recent activity.
+
+<img src="assets/reorder.gif" width="360" alt="A project and then a workspace are dragged to a new place in the list">
+
+### Labels
+
+Paseo's labels show on every row. With Labels on, each one can have its own style, color and icon. Rules can add labels by title or project, and automatic labels can show a chat's status or model.
+
+<img src="assets/labels.gif" width="640" alt="A label is added to a workspace from its menu and shows on the row">
+
+### Pin new chats automatically
+
+With this on, each chat you start is pinned once. Chats started by agents and schedules are left alone, and a chat you unpin stays unpinned. It is off by default.
+
+<img src="assets/pin.gif" width="640" alt="A new chat is started and appears under Pinned by itself">
+
+### Views and presets
+
+List your work by project, machine, status or in one flat list. The Paseo, Organised, Dense and Triage presets set the view, features and look together. Each one keeps your changes.
+
+<img src="assets/presets.gif" width="720" alt="Choosing presets in the settings changes the live preview beside them">
+
+<img src="assets/status-view.png" width="360" alt="The Status view in a light theme, with workspaces grouped by what needs you, what is running and what is done">
+
+### Row menu
+
+Right-click any row or heading, or use its menu button, for Paseo's own actions and the sidebar's. **Select** picks several rows at once.
+
+<img src="assets/row-menu.png" width="440" alt="A workspace's menu, with actions to pin, rename, label, group and archive it">
+
+### Phone
+
+<img src="assets/phone.png" width="300" alt="The sidebar on a phone">
+
+### And more
+
+- **Tree** lists a workspace's chats under it.
+- **Inbox strip** shows what needs you at the top, and **status chips** count running, waiting and failed work.
+- **Older fold** tucks away workspaces that have been idle for longer than you choose.
+- **Hover cards** show a workspace's branch, pull request, chats and context use.
+- **Shortcuts.** Cmd/Ctrl+Alt+S opens the Space menu. On Paseo 0.21 or later, Cmd/Ctrl+Alt+Shift+S switches between this sidebar and Paseo's own. Change them in Settings > Shortcuts.
+
+## Settings
+
+Settings > Plugins > BetterSidebar has four pages, with a live preview beside the first two.
+
+<img src="assets/settings.png" width="720" alt="The Sidebar settings page with presets, layout switches and a live preview">
+
+| Page | What is on it |
+|---|---|
+| Sidebar | Presets, view, features, Pinned |
+| Look | Size, one-line rows, status marks, color sets, icons |
+| Labels | Label styles, rules, automatic labels |
+| Device | Whether this device keeps its own order or look, what agents may do, resets, About |
+
+### Agent tools
+
+Agents get `sidebar_*` tools to read and arrange the sidebar. Each action has a switch under Device > Agents. Reading, adding, labeling and pinning are on by default. Renaming, reordering, moving and deleting are off.
+
+### For plugin authors
+
+Other plugins can show their state in the sidebar through Paseo metadata and labels:
+
+| Key | Where | Value | Effect |
+|---|---|---|---|
+| `better-sidebar.status` | Workspace metadata | `{ text, state, step?, of? }`, with `state` one of `"working"`, `"done"`, `"stopped"` | A status line under the row, such as "Running tests 3/5" |
+| `better-sidebar.state` | Chat metadata | `"working"` or `"needs-you"` | The row shows Running or Needs you |
+| `better-sidebar.skip-pin` | Chat or workspace label | Any | Automatic pinning leaves the chat alone |
+
+Set a metadata key to `null` to clear it.
+
+## Privacy
+
+The plugin sends nothing to outside services. It has no analytics and starts no other programs.
+
+**It reads**, through Paseo:
+
+- projects, workspaces and chats: names, folders, status, labels, and git and pull request state
+- each chat's title, model, context use, cost and last error, but not its messages
+- in the web and desktop apps, Paseo's own display settings and machine list from the browser's storage
+- `http://127.0.0.1:6767/api/status`, the daemon on your own computer, to tell which machine you are on
+
+**It writes:**
+
+- your arrangement and settings, to `plugin-settings/better-sidebar/layout.json` in Paseo's home folder on the machine that runs the plugin
+- folds, filters and a device's own copy of the layout, to that device's plugin settings, and the height of the top area to the browser's storage
+- Paseo labels and pins, when you, a setting or an agent tool asks for it, and a `better-sidebar.auto` metadata key that records which labels the plugin set
+- renames, archives, read marks and project removals, when you choose them in a menu
+
+When an agent calls a `sidebar_*` tool, the result goes to that agent's model provider. It holds project, workspace and group names. Turn off **See the sidebar** under Device > Agents to stop that.
+
+## Development
+
+```bash
+npm ci --ignore-scripts
+npm run typecheck
+npm test
+```
+
+To try a local copy, run `paseo plugin install <folder>`, and `paseo plugin reload better-sidebar` after a change.
+
+Mark as read, project rename and remove, and the top area's height rely on parts of the Paseo app that plugins have no official call for. After a Paseo update, this checks that they are still there:
+
+```bash
+node tests/host-runtime-check.mjs <the largest web-ui/_expo/static/js/web/index-*.js of the installed Paseo>
+```

@@ -1,0 +1,27 @@
+{
+  "id": "better-sidebar",
+  "name": "BetterSidebar",
+  "description": "Arrange the sidebar with Spaces, groups, labels and drag order.",
+  "icon": "icon.png",
+  "requirements": {
+    "paseo": ">=0.19.0"
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts"
+    ]
+  ],
+  "media": [
+    "assets/sidebar.png",
+    "assets/spaces.gif",
+    "assets/groups.gif",
+    "assets/presets.gif",
+    "assets/labels.gif",
+    "assets/status-view.png",
+    "assets/settings.png",
+    "assets/phone.png"
+  ]
+}
