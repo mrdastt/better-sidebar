@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Text, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { ProjectRef, WorkspaceRef } from "@getpaseo/plugin/client";
@@ -354,8 +354,12 @@ function GroupView({
       )
     : null;
   return (
-    <View style={{ paddingBottom: node.collapsed || card ? 0 : metrics.projectSpacing, ...card }}>
-      <GroupDropZone groupId={node.group.id} style={{ borderRadius: radius.r2, ...sticky }}>
+    <GroupDropZone
+      groupId={node.group.id}
+      part="all"
+      style={{ paddingBottom: node.collapsed || card ? 0 : metrics.projectSpacing, ...card }}
+    >
+      <GroupDropZone groupId={node.group.id} part="header" style={{ borderRadius: radius.r2, ...sticky }}>
         <DisclosureRow
           label={node.group.name}
           bold
@@ -419,7 +423,7 @@ function GroupView({
         </Guided>
         )}
       </Fold>
-    </View>
+    </GroupDropZone>
   );
 }
 
@@ -467,7 +471,7 @@ function UngroupedView({ node }: { node: UngroupedNode<ProjectRef, WorkspaceRef>
   );
 }
 
-export function TreeView({ tree }: { tree: Tree<ProjectRef, WorkspaceRef> }) {
+export const TreeView = memo(function TreeView({ tree }: { tree: Tree<ProjectRef, WorkspaceRef> }) {
   const named = tree.machines.filter((node) => node.hostId !== null);
   return (
     <>
@@ -490,4 +494,4 @@ export function TreeView({ tree }: { tree: Tree<ProjectRef, WorkspaceRef> }) {
       {tree.ungrouped ? <UngroupedView node={tree.ungrouped} /> : null}
     </>
   );
-}
+});

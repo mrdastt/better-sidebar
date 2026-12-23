@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -46,7 +46,7 @@ export function inboxBarHeight(touch: boolean): number {
 }
 
 /** The strip in its own place in the list. It tells `pin` where it starts. */
-export function InboxStrip({
+export const InboxStrip = memo(function InboxStrip({
   workspaces,
   chats,
   pin,
@@ -84,7 +84,7 @@ export function InboxStrip({
       </Fold>
     </View>
   );
-}
+});
 
 /** The faint amber card; `solid` paints it over the backdrop so rows under it do not show. */
 function Card({ style, solid, children }: { style?: object; solid?: boolean; children: ReactNode }) {

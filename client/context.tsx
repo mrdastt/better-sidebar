@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
-import type { PluginHostSummary, PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import type { Effective } from "./features";
 import type { ChatItem } from "./groups";
 import type { CompareHosts } from "./layout";
@@ -9,10 +9,11 @@ import type { Metrics } from "./ui/metrics";
 import type { HostIcon, SidebarPreferences } from "../shared/preferences";
 import type { IdentityColor, SidebarPalette } from "./palette";
 import type { Preferences } from "./preferences";
-import type { ProjectDirectory } from "./runtime";
+import type { Machine, ProjectDirectory } from "./runtime";
 
 interface HostDirectory {
-  list: readonly PluginHostSummary[];
+  /** Without their status: a part that shows it reads `useOnline`, so the rows can stay as they are. */
+  list: readonly Machine[];
   label(hostId: string): string;
   isLocal(hostId: string): boolean;
   color(hostId: string): IdentityColor;
@@ -36,7 +37,7 @@ export function hostIconName(icon: HostIcon, local: boolean): string {
 }
 
 export function makeHostDirectory(
-  list: readonly PluginHostSummary[],
+  list: readonly Machine[],
   localHostId: string | null,
   overrides: SidebarPreferences["hostOverrides"],
   colors: Colors,

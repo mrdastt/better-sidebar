@@ -20,6 +20,7 @@ import { useInputModality } from "./ui/Menu";
 import { SelectBar } from "./select-bar";
 import { NavResizeGrip } from "./nav-resize";
 import { DialogProvider } from "./dialogs";
+import { OverlayHost } from "./ui/overlay";
 import { DragProvider } from "./drag";
 import { StatusChips, StickyBase } from "./extras";
 import { InboxPinned, InboxStrip, inboxBarHeight } from "./inbox";
@@ -57,7 +58,7 @@ import { LayoutRefresh, usePreferences, type Preferences } from "./preferences";
 import { chatsInSpace, chatsUnder, inboxInSpace, placesOf } from "./places";
 import { useProjectOrder, useSidebarData, type SidebarData } from "./queries";
 import { AutoPinWatch } from "./auto-pin-watch";
-import { RuntimeProvider, useProjectDirectory } from "./runtime";
+import { RuntimeProvider, useMachines, useProjectDirectory } from "./runtime";
 import {
   EmptyCard,
   PinnedSection,
@@ -70,7 +71,6 @@ import { SpaceCommands } from "./space-commands";
 import { HiddenBySpace, SpaceMenu } from "./space-switcher";
 import { TreeView } from "./tree-views";
 import { UiStateProvider, useExpanded, useMenu, useSelection } from "./ui-state";
-import { useHosts } from "./source";
 
 /** Rows, headings and menus are not text: a press or right-click never selects them (web). */
 const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none" } as object) : null;
@@ -142,7 +142,7 @@ function SidebarContent({
   useInputModality();
   const directory = useProjectDirectory();
   const localHostId = useLocalHostId();
-  const hostList = useHosts();
+  const hostList = useMachines();
   const data = useSidebarData(values, directory);
   const expanded = useExpanded();
   const displayOpen = useMenu("display").open;
@@ -454,126 +454,128 @@ function SidebarContent({
   return (
     <SidebarContextProvider value={context}>
       <DialogProvider>
-        <DragProvider enabled={!readOnly} onActive={setHolding}>
-          <View
-            ref={root}
-            style={[{ flex: 1 }, NO_SELECT]}
-            onLayout={() =>
-              floatingControls &&
-              root.current?.measureInWindow((_x, y, _width, height) => setViewBottom(Math.round(y + height)))
-            }
-          >
-              {pointer && !readOnly ? <NavResizeGrip /> : null}
-              <HoverLayer root={root} hideRef={hideHoverCard}>
-                {pointer ? <SelectBar /> : null}
-                <View
-                  style={{ flex: 1 }}
-                  onLayout={(event) => inboxPin.measure(event.nativeEvent.layout.height)}
-                >
-                  <StickyBase.Provider value={inboxShown ? inboxBarHeight(!pointer) : 0}>
-                    <ScrollView
-                      ref={scroller}
-                      // A row held for a native drag keeps the list still under the finger.
-                      scrollEnabled={!holding}
-                      onScroll={(event) => {
-                        scrollY.current = event.nativeEvent.contentOffset.y;
-                        inboxPin.scroll(scrollY.current);
-                        hideHoverCard.current?.();
-                        if (floating) closeMenu();
-                      }}
-                      // Often enough that the pinned Inbox bar meets the strip as it leaves.
-                      scrollEventThrottle={16}
-                      style={{ flex: 1 }}
-                      contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 2, paddingBottom: listEnd }}
-                      showsVerticalScrollIndicator={false}
-                      keyboardShouldPersistTaps="handled"
-                    >
-                      {readOnly ? null : <SpaceCommands />}
-                      {on.inbox ? (
-                        <InboxStrip workspaces={inbox.workspaces} chats={inbox.chats} pin={inboxPin} />
-                      ) : null}
-                      <PinnedSection list={pinned} />
-                      {!treeMode || !listEmpty || filtered || data.projects.length > 0 ? (
-                        <WorkspacesHeading
-                          space={on.spaces ? (space?.name ?? "All") : undefined}
-                          filters={filters}
-                          // Stock's phone heading has no Collapse all; the Paseo preset leaves it out there.
-                          fold={
-                            disclosures.length > 0 && (pointer || values.layoutPreset !== "paseo")
-                              ? { open: anyOpen, onPress: foldAll }
-                              : null
-                          }
-                          chips={
-                            on.statusChips ? (
-                              <StatusChips counts={statusCounts} onBeforeFilter={saveScrollForChips} />
-                            ) : null
-                          }
-                        />
-                      ) : null}
-                      {treeMode ? (
-                        <TreeView tree={tree} />
-                      ) : values.view === "status" ? (
-                        statuses.map((section) => (
-                          <StatusGroupView key={section.indicator} section={section} />
-                        ))
-                      ) : (
-                        <RowListView list={flat} variant="pinned" />
-                      )}
-                      {listEmpty && filtered ? (
-                        <EmptyCard
-                          title="No workspaces match"
-                          description="Change or clear the sidebar filters to see workspaces."
-                          action={{ label: "Clear filters", onPress: clearFilters }}
-                        />
-                      ) : null}
-                      {listEmpty && !filtered && space && pinnedShown.length === 0 ? (
-                        <EmptyCard
-                          title="Nothing in this space"
-                          description={
-                            pointer
-                              ? "Right-click a chat, workspace or project and choose Move to space."
-                              : "Open a chat, workspace or project's menu and choose Move to space."
-                          }
-                          action={{ label: "Show all", onPress: () => groupActions.setActiveSpace(null) }}
-                        />
-                      ) : null}
-                      {listEmpty && !filtered && !space && treeMode && data.projects.length === 0 ? (
-                        <EmptyCard title="No projects yet" description="Add a project to get started" />
-                      ) : null}
-                      {listEmpty &&
-                      !filtered &&
-                      !space &&
-                      data.projects.length > 0 &&
-                      data.pinned.length === 0 ? (
-                        <EmptyCard
-                          title="No workspaces yet"
-                          description="Start one with New workspace. Projects without workspaces stay hidden."
-                        />
-                      ) : null}
-                      {space && hidden > 0 && on.spaces ? (
-                        <HiddenBySpace count={hidden} onPress={() => groupActions.setActiveSpace(null)} />
-                      ) : null}
-                      <View style={{ height: 1 }} />
-                    </ScrollView>
-                  </StickyBase.Provider>
-                  {on.inbox ? (
-                    <InboxPinned workspaces={inbox.workspaces} chats={inbox.chats} pin={inboxPin} />
-                  ) : null}
-                </View>
-                <View style={footBars ? { marginBottom: footClearance } : null}>
-                  {spacesBar ? <SpacesBar mode={values.spacesBar} /> : null}
-                  {/* On touch the Select bar sits at the bottom, under the thumb. */}
-                  {pointer ? null : <SelectBar />}
-                </View>
-              </HoverLayer>
-            {floating === "display" ? (
-              <DisplayMenu data={data} close={closeMenu} />
-            ) : floating === "space" ? (
-              <SpaceMenu data={data} close={closeMenu} />
-            ) : null}
-            {spacesBar ? <SpacesBarMenu close={closeMenu} /> : null}
-          </View>
-        </DragProvider>
+        <OverlayHost>
+          <DragProvider enabled={!readOnly} onActive={setHolding}>
+            <View
+              ref={root}
+              style={[{ flex: 1 }, NO_SELECT]}
+              onLayout={() =>
+                floatingControls &&
+                root.current?.measureInWindow((_x, y, _width, height) => setViewBottom(Math.round(y + height)))
+              }
+            >
+                {pointer && !readOnly ? <NavResizeGrip /> : null}
+                <HoverLayer root={root} hideRef={hideHoverCard}>
+                  {pointer ? <SelectBar /> : null}
+                  <View
+                    style={{ flex: 1 }}
+                    onLayout={(event) => inboxPin.measure(event.nativeEvent.layout.height)}
+                  >
+                    <StickyBase.Provider value={inboxShown ? inboxBarHeight(!pointer) : 0}>
+                      <ScrollView
+                        ref={scroller}
+                        // A row held for a native drag keeps the list still under the finger.
+                        scrollEnabled={!holding}
+                        onScroll={(event) => {
+                          scrollY.current = event.nativeEvent.contentOffset.y;
+                          inboxPin.scroll(scrollY.current);
+                          hideHoverCard.current?.();
+                          if (floating) closeMenu();
+                        }}
+                        // Often enough that the pinned Inbox bar meets the strip as it leaves.
+                        scrollEventThrottle={16}
+                        style={{ flex: 1 }}
+                        contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 2, paddingBottom: listEnd }}
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        {readOnly ? null : <SpaceCommands />}
+                        {on.inbox ? (
+                          <InboxStrip workspaces={inbox.workspaces} chats={inbox.chats} pin={inboxPin} />
+                        ) : null}
+                        <PinnedSection list={pinned} />
+                        {!treeMode || !listEmpty || filtered || data.projects.length > 0 ? (
+                          <WorkspacesHeading
+                            space={on.spaces ? (space?.name ?? "All") : undefined}
+                            filters={filters}
+                            // Stock's phone heading has no Collapse all; the Paseo preset leaves it out there.
+                            fold={
+                              disclosures.length > 0 && (pointer || values.layoutPreset !== "paseo")
+                                ? { open: anyOpen, onPress: foldAll }
+                                : null
+                            }
+                            chips={
+                              on.statusChips ? (
+                                <StatusChips counts={statusCounts} onBeforeFilter={saveScrollForChips} />
+                              ) : null
+                            }
+                          />
+                        ) : null}
+                        {treeMode ? (
+                          <TreeView tree={tree} />
+                        ) : values.view === "status" ? (
+                          statuses.map((section) => (
+                            <StatusGroupView key={section.indicator} section={section} />
+                          ))
+                        ) : (
+                          <RowListView list={flat} variant="pinned" />
+                        )}
+                        {listEmpty && filtered ? (
+                          <EmptyCard
+                            title="No workspaces match"
+                            description="Change or clear the sidebar filters to see workspaces."
+                            action={{ label: "Clear filters", onPress: clearFilters }}
+                          />
+                        ) : null}
+                        {listEmpty && !filtered && space && pinnedShown.length === 0 ? (
+                          <EmptyCard
+                            title="Nothing in this space"
+                            description={
+                              pointer
+                                ? "Right-click a chat, workspace or project and choose Move to space."
+                                : "Open a chat, workspace or project's menu and choose Move to space."
+                            }
+                            action={{ label: "Show all", onPress: () => groupActions.setActiveSpace(null) }}
+                          />
+                        ) : null}
+                        {listEmpty && !filtered && !space && treeMode && data.projects.length === 0 ? (
+                          <EmptyCard title="No projects yet" description="Add a project to get started" />
+                        ) : null}
+                        {listEmpty &&
+                        !filtered &&
+                        !space &&
+                        data.projects.length > 0 &&
+                        data.pinned.length === 0 ? (
+                          <EmptyCard
+                            title="No workspaces yet"
+                            description="Start one with New workspace. Projects without workspaces stay hidden."
+                          />
+                        ) : null}
+                        {space && hidden > 0 && on.spaces ? (
+                          <HiddenBySpace count={hidden} onPress={() => groupActions.setActiveSpace(null)} />
+                        ) : null}
+                        <View style={{ height: 1 }} />
+                      </ScrollView>
+                    </StickyBase.Provider>
+                    {on.inbox ? (
+                      <InboxPinned workspaces={inbox.workspaces} chats={inbox.chats} pin={inboxPin} />
+                    ) : null}
+                  </View>
+                  <View style={footBars ? { marginBottom: footClearance } : null}>
+                    {spacesBar ? <SpacesBar mode={values.spacesBar} /> : null}
+                    {/* On touch the Select bar sits at the bottom, under the thumb. */}
+                    {pointer ? null : <SelectBar />}
+                  </View>
+                </HoverLayer>
+              {floating === "display" ? (
+                <DisplayMenu data={data} close={closeMenu} />
+              ) : floating === "space" ? (
+                <SpaceMenu data={data} close={closeMenu} />
+              ) : null}
+              {spacesBar ? <SpacesBarMenu close={closeMenu} /> : null}
+            </View>
+          </DragProvider>
+        </OverlayHost>
       </DialogProvider>
     </SidebarContextProvider>
   );

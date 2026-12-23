@@ -5,7 +5,6 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import type { SidebarPreferences } from "../shared/preferences";
 import { useHover, useSidebar, type SidebarContextValue } from "./context";
 import { ChecksGlyph, ProjectTile } from "./indicators";
-import { useHosts } from "./source";
 import { stockHost } from "./stock-hosts";
 import { normalizeBranch, type Workspace } from "./model";
 import type { PullRequestState, WorkspaceRuntime } from "./runtime";
@@ -208,7 +207,7 @@ const ROW_ITEMS: readonly RowItemDefinition[] = [
 export function MetaRow(context: Omit<ItemContext, "sidebar">) {
   const sidebar = useSidebar();
   // As stock: the Host item shows only once more than one machine is connected.
-  const multiHost = useHosts().length >= 2;
+  const multiHost = sidebar.hosts.list.length >= 2;
   const full = { ...context, sidebar };
   const parts = ROW_ITEMS.flatMap((item) => {
     if (!item.enabled(sidebar.preferences.values) || (item.id === "machine" && !multiHost)) return [];

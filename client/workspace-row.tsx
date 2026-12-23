@@ -32,6 +32,7 @@ import { RowLabels } from "./label-chip";
 import { MetaRow } from "./row-items";
 import { useHoverCards } from "./floating";
 import { RowCard, useShownWorkspace } from "./row-card";
+import { useAutoFocus } from "./ui/auto-focus";
 import { TYPE } from "./ui/tokens";
 import { ArchiveConfirm, errorText, WorkspaceMenu } from "./row-menu";
 import { useWorkspaceRuntime } from "./runtime";
@@ -630,6 +631,7 @@ function RenameInput({
   const { theme } = useSidebar();
   const paseo = usePaseo();
   const toast = useToast();
+  const focus = useAutoFocus();
   const [draft, setDraft] = useState(initial);
   // A ref, not state: Escape is followed at once by a blur, which must not save.
   const finished = useRef(false);
@@ -654,7 +656,7 @@ function RenameInput({
       onKeyPress={(event) => {
         if (event.nativeEvent.key === "Escape") finish(false);
       }}
-      autoFocus
+      {...focus}
       selectTextOnFocus
       style={{
         flex: 1,

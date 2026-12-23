@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutRectangle } from "react-native";
 import { useSidebar } from "../context";
-import { menuIn } from "../motion";
+import { FadeUp, SlideUp, menuIn } from "../motion";
 import { asWebNode, webDocument, type WebEvent } from "../web";
-import { canPortal, portal } from "./portal";
+import { Overlay } from "./overlay";
+import { canPortal } from "./portal";
 import { placeMenu } from "../model";
 import { font, menu, menuShadow, radius, space, TYPE, ink } from "./tokens";
 
@@ -59,9 +60,8 @@ function moveFocus(surface: DomNode | null, step: 1 | -1 | "first" | "last") {
 }
 
 /**
- * A floating menu over everything: drawn into the page's body on the web (so the sidebar does not
- * clip it), at the pointer or under its trigger, flipped to stay in the window, growing in from
- * that point. On touch it is a bottom sheet with 44 px rows. Closes on Escape, a press outside,
+ * A floating menu over everything (`Overlay`, so the sidebar does not clip it): at the pointer or
+ * under its trigger, flipped to stay in the window, growing in from that point. On touch it is a bottom sheet with 44 px rows. Closes on Escape, a press outside,
  * a wheel outside it and a window resize. Not on any scroll: the chat scrolling itself to a new
  * message would close it. Nothing in it is text-selectable.
  */
@@ -214,7 +214,8 @@ export function MenuPopover({
             borderBottomRightRadius: 0,
             borderTopLeftRadius: radius.r4,
             borderTopRightRadius: radius.r4,
-            paddingBottom: space.s4,
+            // Clear of the iPhone's home indicator.
+            paddingBottom: Platform.OS === "ios" ? 32 : space.s4,
             maxHeight: Math.round(window.height * menu.sheetMaxHeight),
             transformOrigin: "50% 100%",
           } as object,
@@ -265,43 +266,46 @@ export function MenuPopover({
       </View>
     );
   }
-  return portal(
-    <View
-      ref={layer}
-      style={{
-        position: (canPortal() ? "fixed" : "absolute") as "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 1000,
-        ...noSelect,
-      }}
-    >
-      {/* Takes the press that closes the menu, so it does not also land on a row; dims on touch. */}
-      <Pressable
-        accessibilityLabel="Close menu"
-        focusable={false}
-        onPress={() => dismiss.current(true)}
-        {...({
-          // A right-click elsewhere opens what is under the pointer at once (another row's menu).
-          onContextMenu: (event: { preventDefault?: () => void; nativeEvent?: { clientX?: number; clientY?: number } }) => {
-            event.preventDefault?.();
-            dismiss.current(true);
-            reopenUnder(asWebNode(layer.current) as DomNode | null, event.nativeEvent);
-          },
-        } as object)}
+  return (
+    <Overlay onBack={() => dismiss.current(false)}>
+      <View
+        ref={layer}
         style={{
-          position: "absolute",
+          position: (canPortal() ? "fixed" : "absolute") as "absolute",
           top: 0,
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: sheet ? ink.scrim : "transparent",
+          zIndex: 1000,
+          ...noSelect,
         }}
-      />
-      {body}
-    </View>,
+      >
+        {/* Dims on touch. */}
+        {sheet ? <FadeUp style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: ink.scrim }} /> : null}
+        {/* Takes the press that closes the menu, so it does not also land on a row. */}
+        <Pressable
+          accessibilityLabel="Close menu"
+          focusable={false}
+          onPress={() => dismiss.current(true)}
+          {...({
+            // A right-click elsewhere opens what is under the pointer at once (another row's menu).
+            onContextMenu: (event: { preventDefault?: () => void; nativeEvent?: { clientX?: number; clientY?: number } }) => {
+              event.preventDefault?.();
+              dismiss.current(true);
+              reopenUnder(asWebNode(layer.current) as DomNode | null, event.nativeEvent);
+            },
+          } as object)}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+          }}
+        />
+        {sheet && !canPortal() ? <SlideUp>{body}</SlideUp> : body}
+      </View>
+    </Overlay>
   );
 }
 

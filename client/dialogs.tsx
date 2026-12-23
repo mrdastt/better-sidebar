@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { Pressable, Text, View } from "react-native";
 import { Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { SidebarContextProvider, useSidebar } from "./context";
+import { useAutoFocus } from "./ui/auto-focus";
 import { TYPE, radius } from "./ui/tokens";
 
 /** A one-line name prompt, drawn with the host's modal so it follows the Paseo theme. */
@@ -46,6 +47,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
 function NameDialog({ request, close }: { request: NameRequest; close: () => void }) {
   const sidebar = useSidebar();
   const { theme, touch } = sidebar;
+  const focus = useAutoFocus();
   const [draft, setDraft] = useState(request.initial ?? "");
   const typed = draft.trim();
   const name = request.validate ? request.validate(typed) : typed;
@@ -72,7 +74,7 @@ function NameDialog({ request, close }: { request: NameRequest; close: () => voi
                 value={draft}
                 onChangeText={setDraft}
                 onSubmitEditing={submit}
-                autoFocus
+                {...focus}
                 selectTextOnFocus
                 placeholder={request.placeholder ?? "Name"}
                 placeholderTextColor={theme.colors.foregroundMuted}

@@ -27,6 +27,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import {
 } from "react";
 import {
   Animated,
+  Easing,
   PanResponder,
   Platform,
   View,
@@ -44,10 +46,11 @@ import {
 } from "react-native";
 import type { GroupRef } from "../shared/preferences";
 import { useSidebar } from "./context";
+import { inside, landingOffset, nearestItem, slideOffsets, type Rect } from "./drag-over";
 import { useGroupActions } from "./group-actions";
 import { placeBefore, sortedDrop } from "./order";
 import { useOrderActions, type ListSlot } from "./order-actions";
-import { duration, easing, radius, ink } from "./ui/tokens";
+import { duration, easing, easingPoints, radius, ink } from "./ui/tokens";
 import { prefersReducedMotion } from "./web";
 
 /**
@@ -57,7 +60,8 @@ import { prefersReducedMotion } from "./web";
  * the items of one list, a `DragItem` is one of them (a project or group moves with everything
  * under it), and the item's header spreads `useDragHandle()` to become the grip. While dragging,
  * the other items of the list slide out of the way and the dragged one lifts and follows the
- * pointer. Projects, workspaces and chats can also drop onto a group header (`GroupDropZone`).
+ * pointer. Projects, workspaces and chats can also drop onto a group: its header or anywhere in it
+ * (`GroupDropZone`).
  */
 
 type DragKind = "machine" | "group" | "project" | "workspace" | "chat";
@@ -68,17 +72,33 @@ interface ItemData {
   itemKey: string;
   slot: ListSlot;
   moveRef?: GroupRef;
+  /** The group it sits in, also when that is through its project. */
+  within: string | null;
 }
 
 interface GroupData {
   type: "group";
   groupId: string;
+  /** The header, or everything in the group. */
+  part: GroupPart;
 }
+
+type GroupPart = "header" | "all";
 
 const itemData = (data: unknown) =>
   (data as { type?: string } | undefined)?.type === "item" ? (data as ItemData) : null;
 const groupData = (data: unknown) =>
   (data as { type?: string } | undefined)?.type === "group" ? (data as GroupData) : null;
+
+/**
+ * Whether the item can drop there: never into its own group. A project's workspace may still go
+ * onto the header of its project's group (it then sits in the group itself), but over the rest of
+ * that group it is only moving within its project.
+ */
+const accepts = (group: Omit<GroupData, "type">, item: ItemData) =>
+  item.moveRef !== undefined &&
+  group.groupId !== item.slot.groupId &&
+  (group.part === "header" || group.groupId !== item.within);
 
 /** Stock 0.18.2's numbers: a mouse drags after 6 px; a finger after a 180 ms hold within 8 px. */
 const DRAG = { movementDistance: 6, touchHoldDelayMs: 180, touchHoldTolerance: 8 } as const;
@@ -117,8 +137,8 @@ class AltKeyboardSensor extends KeyboardSensor {
 }
 
 /**
- * Over a group header (other than its own group) when the item can go into groups; otherwise
- * the nearest item of its own list. Lists nest, so other lists never count.
+ * Over a group that takes the item (`accepts`); otherwise the nearest item of its own list.
+ * Lists nest, so other lists never count.
  */
 const collide: CollisionDetection = (args) => {
   const active = itemData(args.active.data.current);
@@ -126,7 +146,7 @@ const collide: CollisionDetection = (args) => {
   if (active.moveRef && args.pointerCoordinates) {
     const groups = args.droppableContainers.filter((container) => {
       const group = groupData(container.data.current);
-      return group !== null && group.groupId !== active.slot.groupId;
+      return group !== null && accepts(group, active);
     });
     const hit = pointerWithin({ ...args, droppableContainers: groups });
     if (hit.length > 0) return hit;
@@ -204,7 +224,7 @@ const KEYBOARD_OPTIONS = { coordinateGetter: keyboardCoordinates };
 
 type Over = { group: string } | { item: ItemData } | null;
 
-/** One drop rule for every input: into a group header (not its own), or before or after an item of its own list. */
+/** One drop rule for every input: into a group (not its own), or before or after an item of its own list. */
 function useDrop() {
   const { preferences } = useSidebar();
   const orderActions = useOrderActions(preferences);
@@ -269,6 +289,9 @@ interface ItemApi {
 
 const ItemContext = createContext<ItemApi | null>(null);
 
+/** The group the rows below sit in. */
+const WithinContext = createContext<string | null>(null);
+
 /** Ids are per list: one workspace can show in Pinned and in its project. */
 const sortableId = (listId: string, key: string) => `${listId}\u0000${key}`;
 
@@ -297,15 +320,17 @@ export function DragList({
   const items = useMemo(() => slot.keys.map((key) => sortableId(id, key)), [id, slot]);
   return (
     <ListContext.Provider value={list}>
-      <View>
-        {enabled && web ? (
+      {!enabled ? (
+        <View>{children}</View>
+      ) : web ? (
+        <View>
           <SortableContext id={id} items={items} strategy={verticalListSortingStrategy}>
             {children}
           </SortableContext>
-        ) : (
-          children
-        )}
-      </View>
+        </View>
+      ) : (
+        <NativeList>{children}</NativeList>
+      )}
     </ListContext.Provider>
   );
 }
@@ -313,7 +338,7 @@ export function DragList({
 interface ItemProps {
   itemKey: string;
   kind: DragKind;
-  /** Set for projects, workspaces and chats, which can also drop onto a group header. */
+  /** Set for projects, workspaces and chats, which can also drop onto a group. */
   moveRef?: GroupRef;
   children: ReactNode;
 }
@@ -340,9 +365,10 @@ const SLIDE = prefersReducedMotion() ? null : { duration: duration.enter, easing
 /** A dnd-kit sortable. Web only: it renders a DOM element so transforms go straight to CSS. */
 function SortableItem({ itemKey, moveRef, list, children }: ItemProps & { list: ListApi }) {
   const { palette } = useSidebar();
+  const within = useContext(WithinContext);
   const data = useMemo<ItemData>(
-    () => ({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRef }),
-    [list, itemKey, moveRef],
+    () => ({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRef, within }),
+    [list, itemKey, moveRef, within],
   );
   const id = sortableId(list.id, itemKey);
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
@@ -402,50 +428,37 @@ export function useDragHandle(): ViewProps {
 }
 
 /**
- * A group header that projects, workspaces and chats can drop onto. It takes the theme's
- * selected fill while a dragged item is over it.
+ * A group that projects, workspaces and chats can drop onto: `part` says whether this is its
+ * header or everything in it. It takes the theme's selected fill while a dragged item is over it.
  */
-export function GroupDropZone({
-  groupId,
-  style,
-  children,
-}: {
-  groupId: string;
-  style?: ViewStyle;
-  children: ReactNode;
-}) {
+export function GroupDropZone({ part, ...props }: ZoneProps) {
   const enabled = useContext(EnabledContext);
-  if (!enabled) return <View style={style}>{children}</View>;
-  if (!web)
-    return (
-      <NativeGroupZone groupId={groupId} style={style}>
-        {children}
-      </NativeGroupZone>
-    );
-  return (
-    <DroppableGroup groupId={groupId} style={style}>
-      {children}
-    </DroppableGroup>
+  const zone = !enabled ? (
+    <View style={props.style}>{props.children}</View>
+  ) : web ? (
+    <DroppableGroup part={part} {...props} />
+  ) : (
+    <NativeGroupZone part={part} {...props} />
   );
+  return part === "all" ? <WithinContext.Provider value={props.groupId}>{zone}</WithinContext.Provider> : zone;
 }
 
-function DroppableGroup({
-  groupId,
-  style,
-  children,
-}: {
+interface ZoneProps {
   groupId: string;
+  part: GroupPart;
   style?: ViewStyle;
   children: ReactNode;
-}) {
+}
+
+function DroppableGroup({ groupId, part, style, children }: ZoneProps) {
   const { palette } = useSidebar();
   const id = useId();
-  const data = useMemo<GroupData>(() => ({ type: "group", groupId }), [groupId]);
+  const data = useMemo<GroupData>(() => ({ type: "group", groupId, part }), [groupId, part]);
   const { setNodeRef, isOver } = useDroppable({ id: `group\u0000${id}`, data: data as never });
   return (
     <View
       ref={setNodeRef as never}
-      style={[style, isOver ? { backgroundColor: palette.selected } : null]}
+      style={[style, isOver ? { backgroundColor: palette.selected, borderRadius: radius.r2 } : null]}
     >
       {children}
     </View>
@@ -454,16 +467,38 @@ function DroppableGroup({
 
 // ——— Native (the phone and tablet apps): no DOM, so no dnd-kit. ———
 
-type Rect = { y: number; height: number };
 type Measurable = RefObject<View | null>;
 
+type SetAbove = (above: boolean) => void;
+/** Where the finger is: how far down from where it started, and in the window. */
+interface Point {
+  dy: number;
+  y: number;
+}
+/** A row on screen; `offset` is how far it is from its place, held or slid aside. */
+interface NativeRow {
+  ref: Measurable;
+  offset: Animated.Value;
+}
+interface NativeZone extends Omit<GroupData, "type"> {
+  ref: Measurable;
+  setOver(over: boolean): void;
+}
+
 interface NativeDrag {
-  item(listId: string, itemKey: string, ref: Measurable): () => void;
-  group(groupId: string, ref: Measurable): () => void;
-  /** Where the list's items and the group headers are now, in window coordinates. */
-  measure(listId: string): Promise<{ items: Map<string, Rect>; groups: Map<string, Rect> }>;
-  setActive(active: boolean): void;
-  drop: ReturnType<typeof useDrop>;
+  row(listId: string, itemKey: string, row: NativeRow): () => void;
+  zone(zone: NativeZone): () => void;
+  /** Rows nest and a touch reaches all of them, the innermost first: only that one may pick up. */
+  claim(touch: object): boolean;
+  /** What that row sits in draws above its neighbors while the row is held, or they would cover it. */
+  around(touch: object, setAbove: SetAbove): void;
+  /** The row is picked up, still in its place. */
+  hold(item: ItemData): void;
+  move(at: Point): void;
+  /** Drops it where the finger let go or, with null, puts it back; `rest` once it lies still. */
+  letGo(at: Point | null, rest: () => void): void;
+  /** The list shows its new order: every row is in its place again. */
+  landed(listId: string): boolean;
 }
 
 const NativeContext = createContext<NativeDrag | null>(null);
@@ -475,6 +510,29 @@ const measureRef = (ref: Measurable) =>
     node.measureInWindow((_x, y, _width, height) => resolve({ y, height }));
   });
 
+const EASE = Easing.bezier(...easingPoints.inOut);
+const SETTLE_MS = 160;
+/** A drop whose list doesn't redraw (nothing changed) puts the rows back after this long. */
+const LANDED_MS = 400;
+
+const slideTo = (offset: Animated.Value, toValue: number, ms: number, done?: () => void) => {
+  if (SLIDE) Animated.timing(offset, { toValue, duration: ms, easing: EASE, useNativeDriver: true }).start(done);
+  else {
+    offset.setValue(toValue);
+    done?.();
+  }
+};
+
+interface NativeSession {
+  item: ItemData;
+  /** Null until measured, a frame or two after the pick-up. */
+  rects: Map<string, Rect> | null;
+  zones: { zone: NativeZone; rect: Rect }[];
+  at: Point | null;
+  over: NativeZone | string;
+  lower(): void;
+}
+
 function NativeDragContext({
   onActive,
   children,
@@ -483,125 +541,238 @@ function NativeDragContext({
   children: ReactNode;
 }) {
   const drop = useDrop();
-  const items = useRef(new Map<string, Map<string, Measurable>>());
-  const groups = useRef(new Map<string, Measurable>());
-  const active = useRef(onActive);
-  active.current = onActive;
-  const value = useMemo<NativeDrag>(
-    () => ({
-      item: (listId, itemKey, ref) => {
-        const list = items.current.get(listId) ?? new Map<string, Measurable>();
-        items.current.set(listId, list.set(itemKey, ref));
-        return () => void list.delete(itemKey);
-      },
-      group: (groupId, ref) => {
-        groups.current.set(groupId, ref);
-        return () => void groups.current.delete(groupId);
-      },
-      measure: async (listId) => {
-        const measured = async (refs: Map<string, Measurable>) => {
-          const entries = await Promise.all([...refs].map(async ([key, ref]) => [key, await measureRef(ref)] as const));
-          return new Map(entries.filter((entry): entry is readonly [string, Rect] => entry[1] !== null));
-        };
-        return { items: await measured(items.current.get(listId) ?? new Map()), groups: await measured(groups.current) };
-      },
-      setActive: (on) => active.current?.(on),
-      drop,
-    }),
-    [drop],
-  );
+  const latest = useRef({ drop, onActive });
+  latest.current = { drop, onActive };
+  const [value] = useState(() => nativeDrag(latest));
   return <NativeContext.Provider value={value}>{children}</NativeContext.Provider>;
 }
 
-const inside = (rect: Rect, y: number) => y >= rect.y && y <= rect.y + rect.height;
+function nativeDrag(
+  latest: RefObject<{ drop: ReturnType<typeof useDrop>; onActive?: (active: boolean) => void }>,
+): NativeDrag {
+  const lists = new Map<string, Map<string, NativeRow>>();
+  const zones = new Set<NativeZone>();
+  let touch: object | null = null;
+  let parents: SetAbove[] = [];
+  let session: NativeSession | null = null;
+  let landing: { listId: string; timer: ReturnType<typeof setTimeout> } | null = null;
+
+  const rowsOf = (listId: string) => lists.get(listId) ?? new Map<string, NativeRow>();
+  /** The rows slide to open the gap at `over`; back to their places when it is none of them. */
+  const slide = (now: NativeSession, over: string | null) => {
+    const { itemKey, listId } = now.item;
+    const offsets = slideOffsets(now.rects ?? new Map(), itemKey, over ?? itemKey);
+    for (const [key, row] of rowsOf(listId))
+      if (key !== itemKey) slideTo(row.offset, offsets.get(key) ?? 0, duration.enter);
+  };
+  const look = () => {
+    const now = session;
+    if (!now?.rects || !now.at) return;
+    const { dy, y } = now.at;
+    const zone = now.zones.find(({ rect }) => inside(rect, y))?.zone;
+    const over = zone ?? nearestItem(now.rects, now.item.itemKey, dy);
+    if (over === now.over) return;
+    if (typeof now.over !== "string") now.over.setOver(false);
+    if (typeof over !== "string") over.setOver(true);
+    now.over = over;
+    slide(now, typeof over === "string" ? over : null);
+  };
+  return {
+    row: (listId, itemKey, row) => {
+      const list = rowsOf(listId);
+      lists.set(listId, list.set(itemKey, row));
+      return () => {
+        if (list.get(itemKey) === row) list.delete(itemKey);
+        if (list.size === 0) lists.delete(listId);
+      };
+    },
+    zone: (zone) => {
+      zones.add(zone);
+      return () => void zones.delete(zone);
+    },
+    claim: (next) => {
+      if (touch === next) return false;
+      touch = next;
+      parents = [];
+      return true;
+    },
+    around: (same, setAbove) => {
+      if (touch === same) parents.push(setAbove);
+    },
+    hold: (item) => {
+      const now: NativeSession = { item, rects: null, zones: [], at: null, over: item.itemKey, lower: () => undefined };
+      session = now;
+      latest.current.onActive?.(true);
+      const raised = parents;
+      for (const setAbove of raised) setAbove(true);
+      now.lower = () => {
+        for (const setAbove of raised) setAbove(false);
+      };
+      const rows = [...rowsOf(item.listId)].filter(([key]) => item.slot.keys.includes(key));
+      const open = [...zones].filter((zone) => accepts(zone, item));
+      void Promise.all([
+        Promise.all(rows.map(([, row]) => measureRef(row.ref))),
+        Promise.all(open.map((zone) => measureRef(zone.ref))),
+      ]).then(([rowRects, zoneRects]) => {
+        now.rects = new Map(rows.flatMap(([key], index) => {
+          const rect = rowRects[index];
+          return rect ? [[key, rect] as const] : [];
+        }));
+        now.zones = open.flatMap((zone, index) => {
+          const rect = zoneRects[index];
+          return rect ? [{ zone, rect }] : [];
+        });
+        look();
+      });
+    },
+    move: (at) => {
+      if (!session) return;
+      session.at = at;
+      look();
+    },
+    letGo: (at, done) => {
+      const now = session;
+      session = null;
+      latest.current.onActive?.(false);
+      if (!now) return done();
+      const rest = () => {
+        now.lower();
+        done();
+      };
+      const { item, over, rects } = now;
+      const own = rowsOf(item.listId).get(item.itemKey);
+      if (typeof over !== "string") over.setOver(false);
+      if (at && typeof over !== "string") latest.current.drop(item, { group: over.groupId });
+      if (!own) return rest();
+      if (!at || !rects || typeof over !== "string" || over === item.itemKey) {
+        slide(now, null);
+        return slideTo(own.offset, 0, SETTLE_MS, rest);
+      }
+      // It comes to rest in the gap, and only then the list takes the new order (`landed`).
+      slideTo(own.offset, landingOffset(rects, item.itemKey, over), SETTLE_MS, () => {
+        rest();
+        const back = () => {
+          landing = null;
+          for (const [, row] of rowsOf(item.listId)) slideTo(row.offset, 0, SETTLE_MS);
+        };
+        landing = { listId: item.listId, timer: setTimeout(back, LANDED_MS) };
+        latest.current.drop(item, { item: { ...item, itemKey: over } });
+      });
+    },
+    landed: (listId) => {
+      if (landing?.listId !== listId) return false;
+      const { timer } = landing;
+      clearTimeout(timer);
+      // The list's other rows hear of the new order in this same pass; the next pass is another one.
+      queueMicrotask(() => {
+        if (landing?.timer === timer) landing = null;
+      });
+      return true;
+    },
+  };
+}
+
+function NativeList({ children }: { children: ReactNode }) {
+  const drag = useContext(NativeContext);
+  const [above, setAbove] = useState(false);
+  return (
+    <View
+      onTouchStart={(event) => drag?.around(event.nativeEvent, setAbove)}
+      style={above ? { zIndex: 10 } : null}
+    >
+      {children}
+    </View>
+  );
+}
 
 /** Hold, then drag: the row lifts (as on desktop) and follows the finger; release drops it. */
 function NativeItem({ itemKey, moveRef, list, children }: ItemProps & { list: ListApi }) {
   const drag = useContext(NativeContext);
+  const within = useContext(WithinContext);
   const { palette } = useSidebar();
   const ref = useRef<View>(null);
   const lift = useRef(new Animated.Value(0)).current;
   const offset = useRef(new Animated.Value(0)).current;
   const [held, setHeld] = useState(false);
-  const armed = useRef(false);
+  const [above, setAbove] = useState(false);
+  const phase = useRef<"idle" | "armed" | "dragging">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const start = useRef({ x: 0, y: 0 });
-  const rects = useRef<Awaited<ReturnType<NativeDrag["measure"]>> | null>(null);
-  const data = useRef<ItemData>({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRef });
-  data.current = { type: "item", listId: list.id, itemKey, slot: list.slot, moveRef };
-  useEffect(() => drag?.item(list.id, itemKey, ref), [drag, list.id, itemKey]);
+  const data = useRef<ItemData>({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRef, within });
+  data.current = { type: "item", listId: list.id, itemKey, slot: list.slot, moveRef, within };
+  useEffect(() => drag?.row(list.id, itemKey, { ref, offset }), [drag, list.id, itemKey, offset]);
+  // The new order is laid out: what it slid by is now its place.
+  useLayoutEffect(() => {
+    if (drag?.landed(list.id)) offset.setValue(0);
+  }, [drag, list, offset]);
 
-  const settle = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    if (!armed.current) return;
-    armed.current = false;
-    drag?.setActive(false);
-    Animated.parallel([
-      Animated.spring(offset, { toValue: 0, useNativeDriver: true }),
-      Animated.timing(lift, { toValue: 0, duration: 120, useNativeDriver: true }),
-    ]).start(() => setHeld(false));
-  }, [drag, lift, offset]);
-  const finish = useCallback(
-    (y: number | null) => {
-      const measured = rects.current;
-      const item = data.current;
-      if (drag && measured && y !== null) {
-        const group = item.moveRef ? [...measured.groups].find(([, rect]) => inside(rect, y)) : undefined;
-        const target = [...measured.items].find(([key, rect]) => key !== item.itemKey && inside(rect, y));
-        drag.drop(
-          item,
-          group ? { group: group[0] } : target ? { item: { ...item, itemKey: target[0] } } : null,
-        );
-      }
-      rects.current = null;
-      settle();
+  const letGo = useCallback(
+    (at: Point | null) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      if (phase.current === "idle") return;
+      phase.current = "idle";
+      const rest = () => {
+        Animated.timing(lift, { toValue: 0, duration: 120, useNativeDriver: true }).start();
+        setHeld(false);
+      };
+      drag?.letGo(at, rest);
     },
-    [drag, settle],
+    [drag, lift],
   );
   const responder = useMemo(
     () =>
       PanResponder.create({
         // Only after the hold: before it, the list scrolls and the row's press works as usual.
-        onMoveShouldSetPanResponderCapture: () => armed.current,
+        onMoveShouldSetPanResponderCapture: () => phase.current === "armed",
         onPanResponderGrant: () => {
-          void drag?.measure(list.id).then((measured) => (rects.current = measured));
+          phase.current = "dragging";
         },
-        onPanResponderMove: (_event, gesture) => offset.setValue(gesture.dy),
-        onPanResponderRelease: (_event, gesture) => finish(gesture.moveY),
-        onPanResponderTerminate: () => finish(null),
+        onPanResponderMove: (_event, gesture) => {
+          offset.setValue(gesture.dy);
+          drag?.move({ dy: gesture.dy, y: gesture.moveY });
+        },
+        onPanResponderRelease: (_event, gesture) => letGo({ dy: gesture.dy, y: gesture.moveY }),
+        onPanResponderTerminate: () => letGo(null),
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
       }),
-    [drag, list.id, offset, finish],
+    [drag, offset, letGo],
   );
   const point = (event: GestureResponderEvent) => ({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+  // Lifted without a drag: put it down. A drag ends through the responder.
+  const touchEnd = () => {
+    if (phase.current !== "dragging") letGo(null);
+  };
   return (
     <Animated.View
       ref={ref}
       {...responder.panHandlers}
       onTouchStart={(event) => {
+        if (phase.current !== "idle" || !drag) return;
+        if (!drag.claim(event.nativeEvent)) return drag.around(event.nativeEvent, setAbove);
         start.current = point(event);
         timer.current = setTimeout(() => {
-          armed.current = true;
+          timer.current = null;
+          phase.current = "armed";
           setHeld(true);
-          drag?.setActive(true);
+          drag.hold(data.current);
           Animated.timing(lift, { toValue: 1, duration: 120, useNativeDriver: true }).start();
         }, DRAG.touchHoldDelayMs);
       }}
       onTouchMove={(event) => {
-        if (armed.current || !timer.current) return;
+        if (!timer.current) return;
         const now = point(event);
         if (Math.hypot(now.x - start.current.x, now.y - start.current.y) > DRAG.touchHoldTolerance) {
           clearTimeout(timer.current);
           timer.current = null;
         }
       }}
-      onTouchEnd={settle}
-      onTouchCancel={settle}
+      onTouchEnd={touchEnd}
+      onTouchCancel={touchEnd}
       style={[
         {
-          zIndex: held ? 10 : undefined,
+          zIndex: held || above ? 10 : undefined,
           transform: [
             { translateY: offset },
             { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }) },
@@ -625,13 +796,19 @@ function NativeItem({ itemKey, moveRef, list, children }: ItemProps & { list: Li
   );
 }
 
-/** A group header a native drag can drop onto. */
-function NativeGroupZone({ groupId, style, children }: { groupId: string; style?: ViewStyle; children: ReactNode }) {
+/** A group a native drag can drop onto. */
+function NativeGroupZone({ groupId, part, style, children }: ZoneProps) {
   const drag = useContext(NativeContext);
+  const { palette } = useSidebar();
   const ref = useRef<View>(null);
-  useEffect(() => drag?.group(groupId, ref), [drag, groupId]);
+  const [over, setOver] = useState(false);
+  useEffect(() => drag?.zone({ groupId, part, ref, setOver }), [drag, groupId, part]);
   return (
-    <View ref={ref} collapsable={false} style={style}>
+    <View
+      ref={ref}
+      collapsable={false}
+      style={[style, over ? { backgroundColor: palette.selected, borderRadius: radius.r2 } : null]}
+    >
       {children}
     </View>
   );

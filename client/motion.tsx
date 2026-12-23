@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { prefersReducedMotion } from "./web";
 import { duration, easing, easingPoints, hoverCard, runningArc } from "./ui/tokens";
@@ -15,6 +15,8 @@ const EASE_CSS = easing.out;
 const EASE = Easing.bezier(...easingPoints.out);
 const FOLD_MS = duration.quick;
 const FADE_MS = duration.pop;
+const SLIDE_MS = 240;
+const SLIDE_FROM = 240;
 
 const still = prefersReducedMotion();
 
@@ -214,6 +216,34 @@ const bubbleTransition = (property: string, ms: number, curve: string) => ({
 
 /** The grow-in of a floating menu (web; nothing under reduced motion or in the app). */
 export const menuIn = web ? KEYFRAMES.menuIn : null;
+
+/** A view that fades in when it appears, in the app (the web shows it at once). */
+export function FadeUp({ style }: { style: StyleProp<ViewStyle> }) {
+  const shown = useRef(new Animated.Value(web || still ? 1 : 0)).current;
+  useEffect(() => {
+    if (web) return;
+    const animation = Animated.timing(shown, { toValue: 1, duration: SLIDE_MS, easing: EASE, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [shown]);
+  return <Animated.View style={[style, { opacity: shown }]} />;
+}
+
+/** The app's sheet, sliding up into place (the web's menus grow in instead, `menuIn`). */
+export function SlideUp({ children }: { children: ReactNode }) {
+  const away = useRef(new Animated.Value(still ? 0 : 1)).current;
+  useEffect(() => {
+    const animation = Animated.timing(away, { toValue: 0, duration: SLIDE_MS, easing: EASE, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [away]);
+  const translateY = away.interpolate({ inputRange: [0, 1], outputRange: [0, SLIDE_FROM] });
+  return (
+    <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { transform: [{ translateY }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
 
 /** Children that fade in and drop 2 px into place when they appear, such as the Inbox strip. */
 export function FadeIn({ children }: { children: ReactNode }) {

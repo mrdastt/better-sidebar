@@ -21,6 +21,7 @@ import { markWorkspaceRead, readState } from "./host-runtime";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { SidebarData } from "./queries";
 import { SpaceMenu } from "./space-switcher";
+import { useOnline } from "./runtime";
 import { useProject, useWorkspaces } from "./source";
 import { radius } from "./ui/tokens";
 
@@ -320,15 +321,7 @@ export function DisplayMenu({
               key={host.serverId}
               label={hosts.label(host.serverId)}
               checked={values.hostFilter.includes(host.serverId)}
-              leading={
-                <MenuDot
-                  color={
-                    host.status === "online"
-                      ? theme.colors.statusSuccess
-                      : theme.colors.foregroundMuted
-                  }
-                />
-              }
+              leading={<MachineDot hostId={host.serverId} />}
               onPress={() => toggleIn("hostFilter", host.serverId)}
             />
           ))}
@@ -482,6 +475,11 @@ function HollowDot() {
       />
     </View>
   );
+}
+
+function MachineDot({ hostId }: { hostId: string }) {
+  const { theme } = useSidebar();
+  return <MenuDot color={useOnline(hostId) ? theme.colors.statusSuccess : theme.colors.foregroundMuted} />;
 }
 
 /**

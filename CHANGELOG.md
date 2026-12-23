@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.3
+
+- Fixed: in the iOS and Android apps, the menus of chats, workspaces, projects and Spaces opened out of reach inside their row. They now open as a sheet from the bottom of the screen, and so do the dialogs behind them.
+- Faster on phones: the list no longer redraws while your machines reconnect after the app was in the background. Pull requests, checks and chat usage stay in place meanwhile.
+- Fixed: in the apps, holding and dragging a chat or workspace moved the whole project or group around it. The row you hold is now the one that moves, it stays above the others, and they slide aside as on the desktop.
+- A project, workspace or chat can be dropped anywhere in a group, not only on its heading. The group lights up while it would take the drop.
+- Fixed: on Android the keyboard stayed up after a dialog closed.
+
 ## 0.9.2
 
 - Rows now also show the status that a plugin writes to `plaza.status`. The sidebar's own `better-sidebar.status` comes first.

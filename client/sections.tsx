@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { memo, useCallback, type ReactNode } from "react";
 import type { WorkspaceIndicator } from "./model";
 import { Pressable, Text, View } from "react-native";
 import { type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
@@ -17,6 +17,7 @@ import { useMenu, useToggleExpanded } from "./ui-state";
 import { ChatRow } from "./chat-row";
 import type { ChatItem } from "./groups";
 import { WorkspaceRow, type RowVariant } from "./workspace-row";
+import { useOnline } from "./runtime";
 import { useProject } from "./source";
 import { TYPE, radius } from "./ui/tokens";
 
@@ -457,7 +458,6 @@ export function HostGroup({
   const toggle = useCollapseToggle(collapseKey);
   const badge = preferences.values.headingStyle === "badge";
   const label = hosts.label(hostId);
-  const online = hosts.list.find((host) => host.serverId === hostId)?.status === "online";
   const showMenu = !!menu && !readOnly && (hover.hovered || menu.open || !pointer);
   const color = hosts.color(hostId);
   return (
@@ -531,7 +531,7 @@ export function HostGroup({
           >
             {label}
           </Text>
-          {badge ? null : <OnlineMark online={online} />}
+          {badge ? null : <OnlineMark hostId={hostId} />}
           <View style={{ flex: 1 }} />
           {collapsed && aggregate && aggregate !== "done" ? (
             <IndicatorGlyph indicator={aggregate} />
@@ -599,8 +599,9 @@ export function MachineTag({ hostId }: { hostId: string }) {
 }
 
 /** A machine's online mark: a small green dot, or a faint ring while it is away. */
-function OnlineMark({ online }: { online: boolean }) {
+function OnlineMark({ hostId }: { hostId: string }) {
   const { palette } = useSidebar();
+  const online = useOnline(hostId);
   return (
     <View
       accessibilityLabel={online ? "Online" : "Offline"}
@@ -663,7 +664,7 @@ function ShowMoreRow({
 }
 
 /** A section's rows: flat, or under host headings; then "Show more" when it hides rows. */
-export function RowListView({
+export const RowListView = memo(function RowListView({
   list,
   variant,
   underHost = false,
@@ -763,9 +764,9 @@ export function RowListView({
       ) : null}
     </>
   );
-}
+});
 
-export function PinnedSection({ list }: { list: RowList<WorkspaceRef> }) {
+export const PinnedSection = memo(function PinnedSection({ list }: { list: RowList<WorkspaceRef> }) {
   const { preferences, palette, readOnly, theme, pointer } = useSidebar();
   const menu = useMenu("pinned");
   // Stock's Pinned heading has no button; under the Paseo preset the phone shows none either.
@@ -813,7 +814,7 @@ export function PinnedSection({ list }: { list: RowList<WorkspaceRef> }) {
       )}
     </View>
   );
-}
+});
 
 export function ProjectBlockView({
   block,
@@ -926,7 +927,7 @@ function ProjectRows({ indent, children }: { indent: boolean; children: ReactNod
   return indent ? <Guided>{children}</Guided> : <>{children}</>;
 }
 
-export function StatusGroupView({ section }: { section: StatusSection<WorkspaceRef | ChatItem> }) {
+export const StatusGroupView = memo(function StatusGroupView({ section }: { section: StatusSection<WorkspaceRef | ChatItem> }) {
   const { metrics } = useSidebar();
   const glyph = (
     <LeadingSlot>
@@ -948,7 +949,7 @@ export function StatusGroupView({ section }: { section: StatusSection<WorkspaceR
       </Fold>
     </View>
   );
-}
+});
 
 export function EmptyCard({
   title,
