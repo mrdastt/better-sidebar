@@ -430,11 +430,14 @@ function lenientList<S extends z.ZodType>(entry: S, dedupeBy?: (value: z.output<
     });
 }
 
+const workspaceRef = z.object({ kind: z.literal("workspace"), hostId: text, workspaceId: text });
+const chatRef = z.object({ kind: z.literal("chat"), hostId: text, agentId: text });
+
 /** What a group holds: a project, a workspace or a single chat, from any machine. */
 const groupRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("project"), hostId: text, viewKey: text }),
-  z.object({ kind: z.literal("workspace"), hostId: text, workspaceId: text }),
-  z.object({ kind: z.literal("chat"), hostId: text, agentId: text }),
+  workspaceRef,
+  chatRef,
 ]);
 export type GroupRef = z.output<typeof groupRef>;
 
@@ -452,7 +455,10 @@ const group = z.object({
 export type Group = z.output<typeof group>;
 export type GroupColor = z.output<typeof groupColor>;
 
-/** A named set of groups and projects; the sidebar shows one at a time. */
+/** A single workspace or chat moved into a Space on its own, from any machine. */
+const spaceItem = z.discriminatedUnion("kind", [workspaceRef, chatRef]);
+
+/** A holder of groups, projects, workspaces and chats; the sidebar shows one at a time. */
 const space = z.object({
   id: text,
   name: text,
@@ -461,6 +467,8 @@ const space = z.object({
   icon: z.unknown().transform(parseIcon).optional().catch(undefined),
   groupIds: lenientList(text).default([]),
   projectKeys: lenientList(text).default([]),
+  // Its own key, so an older version that does not know it still reads the rest.
+  items: lenientList(spaceItem, refKey).default([]),
 });
 export type Space = z.output<typeof space>;
 
@@ -747,4 +755,16 @@ export const projectKeySettings = defineSettings({
   scope: "device",
   version: 1,
   schema: z.object({ keys: z.record(z.string(), z.string()).catch({}).default({}) }),
+});
+
+/**
+ * The workspace that was open last on this device. The app opens it again after a reload; that is
+ * not the user opening it, so the Space they picked stays. Kept apart from the folds and filters:
+ * it changes with every workspace opened, and nothing drawn reads it.
+ */
+export const lastWorkspaceSettings = defineSettings({
+  id: "last-workspace",
+  scope: "device",
+  version: 1,
+  schema: z.object({ key: z.string().nullable().catch(null).default(null) }),
 });

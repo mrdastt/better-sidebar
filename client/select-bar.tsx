@@ -8,6 +8,7 @@ import { useAskName } from "./dialogs";
 import { markWorkspaceRead, readState } from "./host-runtime";
 import type { Workspace } from "./model";
 import { GroupPicker } from "./row-menu";
+import { SpacePicker } from "./space-picker";
 import { useWorkspaces } from "./source";
 import { useMenu, useSelectedRefs, useSelection } from "./ui-state";
 import { font, radius, space, TOUCH_TARGET } from "./ui/tokens";
@@ -28,6 +29,7 @@ export function SelectBar() {
   const selection = useSelection();
   const refs = useSelectedRefs();
   const groupMenu = useMenu("select:group");
+  const spaceMenu = useMenu("select:space");
   const [confirm, setConfirm] = useState(false);
   const { end } = selection;
   const keys = useMemo(() => new Set(refs.map((ref) => ref.key)), [refs]);
@@ -156,6 +158,7 @@ export function SelectBar() {
             }),
           )}
           {preferences.values.features.groups ? button("Add to group", groupMenu.toggle) : null}
+          {preferences.values.features.spaces ? button("Move to space", spaceMenu.toggle) : null}
           {button("Archive", () => setConfirm(true), { danger: true })}
         </View>
       )}
@@ -164,6 +167,17 @@ export function SelectBar() {
           <GroupPicker
             items={refs.map((ref) => ({ kind: "workspace" as const, hostId: ref.hostId, workspaceId: ref.id }))}
             close={groupMenu.close}
+          />
+        </MenuCard>
+      ) : null}
+      {spaceMenu.open ? (
+        <MenuCard heading={<MenuNote text={`Move ${count(refs.length)} to space`} />} title={`Move ${count(refs.length)} to space`}>
+          <SpacePicker
+            items={refs.map((ref) => ({
+              item: { kind: "workspace" as const, hostId: ref.hostId, workspaceId: ref.id },
+              workspace: ref,
+            }))}
+            close={spaceMenu.close}
           />
         </MenuCard>
       ) : null}

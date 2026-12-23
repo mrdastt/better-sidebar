@@ -39,13 +39,20 @@ export interface SidebarData {
   facts: ProjectFacts<WorkspaceRef>;
   /** Project view key of each pinned workspace, by ref key, for following the active space. */
   pinnedViewKeys: ReadonlyMap<string, string>;
-  /** Open chats that are not background helpers, with their status. */
+  /**
+   * Chats that are not archived or background helpers, with their status. A `closed` one counts:
+   * the daemon has only not loaded it since it started.
+   */
   chats: readonly ChatItem[];
   /** Visible unpinned workspaces in the chosen sort, for the flat view. */
   flat: readonly WorkspaceRef[];
   /** Visible unpinned workspaces by status, newest status change first. */
   statusGroups: readonly { key: string; title: string | null; items: readonly WorkspaceRef[] }[];
   multiHost: boolean;
+  /** Workspaces (pinned too) by project view key, ignoring the quick filters, for what a Space holds. */
+  known: ReadonlyMap<string, readonly WorkspaceRef[]>;
+  /** Each chat's workspace, by chat ref key; absent when the filters hide the workspace. */
+  homes: ReadonlyMap<string, WorkspaceRef & { viewKey: string }>;
   /** Where each visible workspace ranks by created time and by last activity, newest first. */
   ranks: Ranks;
   /** Open chats of each workspace, by workspace ref key, latest activity first. */
@@ -66,7 +73,7 @@ export interface SidebarData {
    * Visible workspaces (pinned too) by status, ignoring the quick filters, for the status
    * chips; empty with them off.
    */
-  statusCounts: ReadonlyMap<WorkspaceIndicator, number>;
+  counted: readonly { key: string; title: string | null; items: readonly WorkspaceRef[] }[];
   /** What needs you, latest first, for the Inbox strip; empty with it off. */
   inbox: { workspaces: readonly WorkspaceRef[]; chats: readonly ChatItem[] };
 }
@@ -162,7 +169,7 @@ export function useSidebarData(
   const chatGroups = useAgents(
     useMemo(
       () => ({
-        where: (agent: PluginAgentSnapshot) => !agent.background && agent.status !== "closed",
+        where: (agent: PluginAgentSnapshot) => !agent.background,
         groupBy: (agent: PluginAgentSnapshot) => chatState(agent, waiting.has(agent.id)).indicator,
       }),
       [waiting],
@@ -174,6 +181,15 @@ export function useSidebarData(
         where: (agent: PluginAgentSnapshot) => !agent.background && agent.status !== "closed",
         orderBy: (a: PluginAgentSnapshot, b: PluginAgentSnapshot) =>
           b.lastActivityAt.localeCompare(a.lastActivityAt) || a.id.localeCompare(b.id),
+        groupBy: (agent: PluginAgentSnapshot) => agent.workspace.key,
+      }),
+      [],
+    ),
+  );
+  const chatHomes = useAgents(
+    useMemo(
+      () => ({
+        where: (agent: PluginAgentSnapshot) => !agent.background,
         groupBy: (agent: PluginAgentSnapshot) => agent.workspace.key,
       }),
       [],
@@ -233,6 +249,15 @@ export function useSidebarData(
         groupBy: (w: Workspace) => workspaceState(w.indicator, raisedOf(w)),
       }),
       [chipsOn, inboxOn, unquick, viewKeyOf, raisedOf],
+    ),
+  );
+  const knownGroups = useWorkspaces(
+    useMemo(
+      () => ({
+        where: (w: Workspace) => isVisible(w, unquick, viewKeyOf(w), raisedOf(w)),
+        groupBy: viewKeyOf,
+      }),
+      [unquick, viewKeyOf, raisedOf],
     ),
   );
   const treeOn = values.features.tree;
@@ -311,6 +336,16 @@ export function useSidebarData(
                 .map((ref) => ({ ...ref, indicator: "needs_input" as const })),
         )
       : [];
+    const homeOf = new Map(
+      knownGroups.flatMap((group) =>
+        group.items.map((row) => [row.key, { ...row, viewKey: group.key }] as const),
+      ),
+    );
+    const homes = new Map<string, WorkspaceRef & { viewKey: string }>();
+    for (const group of chatHomes) {
+      const home = homeOf.get(group.key);
+      if (home) for (const chat of group.items) homes.set(chat.key, home);
+    }
     const hostRecency = new Map<string, number>();
     byRecent.forEach((ref, index) => {
       if (!hostRecency.has(ref.hostId)) hostRecency.set(ref.hostId, index);
@@ -340,16 +375,14 @@ export function useSidebarData(
         newest: new Map(byCreated.map((ref, index) => [ref.key, index])),
         recent: new Map(byRecent.map((ref, index) => [ref.key, index])),
       },
+      known: new Map(knownGroups.map((group) => [group.key, group.items])),
+      homes,
       multiHost: hostGroups.length >= 2,
       labels: labelGroups
         .map((group) => ({ key: group.key, title: group.title ?? group.key }))
         .sort((a, b) => compareNames(a.title, b.title)),
       projectOptions: [...firstByView].map(([viewKey, reference]) => ({ viewKey, reference })),
-      statusCounts: new Map(
-        chipsOn
-          ? counted.map((group) => [group.key as WorkspaceIndicator, group.items.length])
-          : [],
-      ),
+      counted: chipsOn ? counted : [],
       inbox: {
         workspaces: inboxOn
           ? (counted.find((group) => group.key === "needs_input")?.items ?? [])
@@ -361,6 +394,7 @@ export function useSidebarData(
     waiting,
     raised,
     childGroups,
+    knownGroups,
     counted,
     olderGroups,
     olderOn,
@@ -374,6 +408,7 @@ export function useSidebarData(
     pinnedByProject,
     chatGroups,
     chatsByWorkspaceGroups,
+    chatHomes,
     byProject,
     byCreated,
     byRecent,

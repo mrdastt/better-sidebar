@@ -24,6 +24,7 @@ import { useLookActions } from "./look-actions";
 import { listKeys, PINNED_SORT, resolveSort, SORT_LABEL } from "./order";
 import { useOrderActions } from "./order-actions";
 import { useGroupActions } from "./group-actions";
+import { MoveToSpaceItem, SpacePicker } from "./space-picker";
 import { groupOf } from "./groups";
 import { parentChoices } from "./nesting";
 import { compareNames, labelKey, normalizeBranch, type Workspace } from "./model";
@@ -153,7 +154,7 @@ export function WorkspaceMenu({
 }) {
   const paseo = usePaseo();
   const toast = useToast();
-  const [page, setPage] = useState<"root" | "labels" | "group" | "chats" | "more">("root");
+  const [page, setPage] = useState<"root" | "labels" | "group" | "space" | "chats" | "more">("root");
   const { touch, preferences } = useSidebar();
   const { features } = preferences.values;
   const [error, setError] = useState<string | null>(null);
@@ -182,6 +183,21 @@ export function WorkspaceMenu({
         <MenuBack title="Add to group" onPress={() => setPage("root")} />
         <GroupPicker
           items={[{ kind: "workspace", hostId: workspace.hostId, workspaceId: workspace.id }]}
+          close={close}
+        />
+      </MenuCard>
+    );
+  if (page === "space")
+    return (
+      <MenuCard heading={heading} title={title}>
+        <MenuBack title="Move to space" onPress={() => setPage("root")} />
+        <SpacePicker
+          items={[
+            {
+              item: { kind: "workspace", hostId: workspace.hostId, workspaceId: workspace.id },
+              workspace: reference,
+            },
+          ]}
           close={close}
         />
       </MenuCard>
@@ -217,7 +233,7 @@ export function WorkspaceMenu({
           }}
         />
       ) : null}
-      {features.groups ? (
+      {features.groups || features.spaces ? (
         <MenuItem icon="MessageSquare" label="Chats..." submenu onPress={() => setPage("chats")} />
       ) : null}
     </>
@@ -251,6 +267,7 @@ export function WorkspaceMenu({
       {features.groups ? (
         <MenuItem icon="FolderInput" label="Add to group" submenu onPress={() => setPage("group")} />
       ) : null}
+      <MoveToSpaceItem onPress={() => setPage("space")} />
       {touch ? (
         <MenuItem icon="MoreHorizontal" label="More" submenu onPress={() => setPage("more")} />
       ) : (
@@ -298,7 +315,7 @@ function WorkspaceHeading({ workspace }: { workspace: Workspace }) {
   );
 }
 
-/** The workspace's chats; opening one shows its own "Add to group" page. */
+/** The workspace's chats; opening one shows what can be done with it: Add to group, Move to space. */
 function ChatsPage({
   heading,
   title,
@@ -313,24 +330,47 @@ function ChatsPage({
   close: () => void;
 }) {
   const [chat, setChat] = useState<AgentRef | null>(null);
+  const [page, setPage] = useState<"root" | "group" | "space">("root");
+  const { on } = useSidebar();
   const chats = useAgents(
     useMemo(
       () => ({
         where: (agent: PluginAgentSnapshot) =>
-          agent.workspace.key === reference.key && !agent.background && agent.status !== "closed",
+          agent.workspace.key === reference.key && !agent.background,
         orderBy: (a: PluginAgentSnapshot, b: PluginAgentSnapshot) =>
           b.lastActivityAt.localeCompare(a.lastActivityAt),
       }),
       [reference.key],
     ),
   );
-  if (chat)
+  if (chat) {
+    // With one of the two features on, its page opens at once.
+    const both = on.groups && on.spaces;
+    const shown = both ? page : on.groups ? "group" : "space";
+    const item: GroupRef = { kind: "chat", hostId: chat.hostId, agentId: chat.id };
+    const up = () => (both ? setPage("root") : setChat(null));
     return (
       <MenuCard heading={heading} title={title}>
-        <MenuBack title="Add to group" onPress={() => setChat(null)} />
-        <GroupPicker items={[{ kind: "chat", hostId: chat.hostId, agentId: chat.id }]} close={close} />
+        {shown === "root" ? (
+          <>
+            <ChatBack chat={chat} onPress={() => setChat(null)} />
+            <MenuItem icon="FolderInput" label="Add to group" submenu onPress={() => setPage("group")} />
+            <MoveToSpaceItem onPress={() => setPage("space")} />
+          </>
+        ) : shown === "group" ? (
+          <>
+            <MenuBack title="Add to group" onPress={up} />
+            <GroupPicker items={[item]} close={close} />
+          </>
+        ) : (
+          <>
+            <MenuBack title="Move to space" onPress={up} />
+            <SpacePicker items={[{ item, workspace: reference }]} close={close} />
+          </>
+        )}
       </MenuCard>
     );
+  }
   return (
     <MenuCard heading={heading} title={title}>
       <MenuBack title="Chats" onPress={back} />
@@ -342,22 +382,29 @@ function ChatsPage({
   );
 }
 
+function ChatBack({ chat, onPress }: { chat: AgentRef; onPress: () => void }) {
+  const title = useAgent(chat, (agent) => agent.title?.trim() || agent.provider) ?? "Chat";
+  return <MenuBack title={title} onPress={onPress} />;
+}
+
 function ChatPickRow({ chat, onPress }: { chat: AgentRef; onPress: () => void }) {
   const title = useAgent(chat, (agent) => agent.title?.trim() || agent.provider) ?? "Chat";
   return <MenuItem icon="MessageSquare" label={title} submenu onPress={onPress} />;
 }
 
-/** A filed chat's menu: move within its group, move to another group or out. */
+/** A chat row's menu: mark as read, its group and its space. */
 export function ChatMenu({
   chat,
+  workspace,
   title,
   close,
 }: {
   chat: ChatItem;
+  workspace: WorkspaceRef;
   title: string;
   close: () => void;
 }) {
-  const [page, setPage] = useState<"root" | "group">("root");
+  const [page, setPage] = useState<"root" | "group" | "space">("root");
   const { features } = useSidebar().preferences.values;
   const item: GroupRef = { kind: "chat", hostId: chat.hostId, agentId: chat.id };
   const heading = <MenuNote text={title} />;
@@ -368,12 +415,20 @@ export function ChatMenu({
         <GroupPicker items={[item]} close={close} />
       </MenuCard>
     );
+  if (page === "space")
+    return (
+      <MenuCard heading={heading} title={title}>
+        <MenuBack title="Move to space" onPress={() => setPage("root")} />
+        <SpacePicker items={[{ item, workspace }]} close={close} />
+      </MenuCard>
+    );
   return (
     <MenuCard heading={heading} title={title}>
       <ReadMenuItem item={chatReadItem(chat)} close={close} />
       {features.groups ? (
         <MenuItem icon="FolderInput" label="Add to group" submenu onPress={() => setPage("group")} />
       ) : null}
+      <MoveToSpaceItem onPress={() => setPage("space")} />
     </MenuCard>
   );
 }
@@ -697,7 +752,7 @@ export function ProjectMenu({
   };
   const look = useLookActions(preferences);
   const [page, setPage] = useState<
-    "root" | "group" | "parent" | "sort" | "color" | "icon" | "remove"
+    "root" | "group" | "space" | "parent" | "sort" | "color" | "icon" | "remove"
   >("root");
   const back = () => setPage("root");
   const { projectColors, projectIcons, subProjects } = preferences.values;
@@ -722,6 +777,18 @@ export function ProjectMenu({
       <MenuCard>
         <MenuBack title="Add to group" onPress={back} />
         <GroupPicker items={[{ kind: "project", hostId, viewKey }]} close={close} />
+      </MenuCard>
+    );
+  if (page === "space")
+    return (
+      <MenuCard>
+        <MenuBack title="Move to space" onPress={back} />
+        <SpacePicker
+          items={projects.map((project) => ({
+            item: { kind: "project", hostId: project.hostId, viewKey },
+          }))}
+          close={close}
+        />
       </MenuCard>
     );
   if (page === "parent")
@@ -771,6 +838,7 @@ export function ProjectMenu({
           onPress={() => setPage("group")}
         />
       ) : null}
+      <MoveToSpaceItem onPress={() => setPage("space")} />
       <MenuItem
         icon="CornerDownRight"
         label={subProjects[viewKey] === undefined ? "Make sub-project of..." : "Parent project..."}
@@ -864,16 +932,23 @@ export function PinnedMenu({ close }: { close: () => void }) {
   );
 }
 
-/** A group header's menu: rename, color, delete. Deleting keeps the items. */
+/** A group header's menu: rename, look, sort, its space, delete. Deleting keeps the items. */
 export function GroupMenu({ group, close }: { group: Group; close: () => void }) {
   const { preferences, colors } = useSidebar();
   const actions = useGroupActions(preferences);
   const ask = useAskName();
-  const [page, setPage] = useState<"root" | "color" | "icon" | "sort">("root");
+  const [page, setPage] = useState<"root" | "color" | "icon" | "sort" | "space">("root");
   const listKey = listKeys.groupItems(group.id);
   if (page === "sort")
     return (
       <SortPage listKey={listKey} fallback="manual" back={() => setPage("root")} close={close} />
+    );
+  if (page === "space")
+    return (
+      <MenuCard>
+        <MenuBack title="Move to space" onPress={() => setPage("root")} />
+        <SpacePicker items={[{ item: { kind: "group", groupId: group.id } }]} close={close} />
+      </MenuCard>
     );
   if (page === "color")
     return (
@@ -913,6 +988,7 @@ export function GroupMenu({ group, close }: { group: Group; close: () => void })
       <MenuItem icon="Palette" label="Color" submenu onPress={() => setPage("color")} />
       <MenuItem icon="Smile" label="Icon" submenu onPress={() => setPage("icon")} />
       <SortRow listKey={listKey} fallback="manual" onPress={() => setPage("sort")} />
+      <MoveToSpaceItem onPress={() => setPage("space")} />
       <MenuSeparator />
       <MenuItem
         icon="Trash2"

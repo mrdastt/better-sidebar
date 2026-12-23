@@ -445,10 +445,13 @@ export function DisplayMenu({
 export function ProjectFilterItem({
   option,
   checked,
+  value,
   onPress,
 }: {
   option: SidebarData["projectOptions"][number];
   checked: boolean;
+  /** A muted note at the end, such as the space it is in. */
+  value?: string;
   onPress: () => void;
 }) {
   const name = useProject(option.reference, (project) => project.displayName) ?? option.viewKey;
@@ -456,6 +459,7 @@ export function ProjectFilterItem({
     <MenuItem
       label={name}
       checked={checked}
+      value={value}
       leading={<ProjectTile viewKey={option.viewKey} name={name} size={14} />}
       onPress={onPress}
     />

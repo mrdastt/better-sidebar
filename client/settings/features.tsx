@@ -40,7 +40,7 @@ const SECTIONS: { title: string; rows: FeatureRow[] }[] = [
     title: "Layout",
     rows: [
       { feature: "groups", label: "Groups", description: "Folders of your own that hold projects, workspaces or chats." },
-      { feature: "spaces", label: "Spaces", description: "Saved filters by project and group; pick one to see only its work." },
+      { feature: "spaces", label: "Spaces", description: "Holders for groups, projects, workspaces and chats; open one to see only its work." },
       { feature: "tree", label: "Tree", description: "Shows a workspace's chats under it, folded with a chevron." },
       { feature: "headings", label: "Machine headings", description: "Splits the list under one heading per machine (Machine and Status view, and Pinned by machine)." },
       { feature: "singleRows", label: "Single rows", description: "A project with one workspace becomes one row; its chats show under it with Tree." },
@@ -128,7 +128,7 @@ const TERMS: [string, string][] = [
 
 const RULES_OF_THUMB = [
   "Groups hold projects, workspaces or chats.",
-  "Spaces filter the list by project and group.",
+  "A Space holds groups, projects, workspaces or chats; each is in one Space at most.",
   "Labels and pins belong to workspaces.",
   "Colours and icons belong to machines, projects and groups.",
   "Drag order works at every level.",

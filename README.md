@@ -33,9 +33,13 @@ Groups are folders of your own. They hold projects, workspaces and single chats,
 
 ### Spaces
 
-A Space shows only the groups and projects you pick. Make the first one from the **All** menu above the list. A bar at the bottom then shows your Spaces and a + for the next one. Click one to switch. Right-click it, or long-press on touch, to rename it or change its icon and color.
+A Space holds the chats, workspaces, projects and groups you move into it, and shows only those. Turn Spaces on in the settings, then right-click a chat, workspace, project or group and choose **Move to space**. On touch, use its menu button. Pick a Space, or **New space...** to make one.
 
-<img src="assets/spaces.gif" width="640" alt="Clicking through the Spaces bar changes the list, then a new Space gets a name and an emoji icon">
+Each thing is in one Space at a time. A chat or workspace can have a different Space than its project. **Remove from space**, in the same menu, puts it back. **All** always shows everything.
+
+A bar at the bottom shows your Spaces and a + for the next one. Click one to switch. Right-click it, or long-press on touch, to rename it or change its icon and color.
+
+<img src="assets/spaces.gif" width="640" alt="A workspace is moved to a new Space from its right-click menu, and the Space then shows only that workspace">
 
 ### Drag to reorder
 
@@ -67,7 +71,7 @@ List your work by project, machine, status or in one flat list. The Paseo, Organ
 
 Right-click any row or heading, or use its menu button, for Paseo's own actions and the sidebar's. **Select** picks several rows at once.
 
-<img src="assets/row-menu.png" width="440" alt="A workspace's menu, with actions to pin, rename, label, group and archive it">
+<img src="assets/row-menu.png" width="440" alt="A workspace's menu, with actions to pin, rename, label, group, move and archive it">
 
 ### Phone
 

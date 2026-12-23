@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- **Move to space**, in the menus of chats, workspaces, projects, groups and several selected rows. Spaces now hold single chats and workspaces too.
+- Each thing is in one Space at most. A chat or workspace can have a different Space than its project or group. A layout with a project or group in two Spaces stays as it is until you move it. A project that is in one Space by itself and in another through its group now shows only in its own.
+- In a Space, the Inbox strip and status chips show only what is in that Space.
+- Fixed: a single chat in a group could disappear from it after Paseo restarted.
+- Fixed: a reload went back to All when the open workspace was not in the Space you had picked.
+- Fixed: a hover card could stay open when the pointer left its row just as the card opened.
+
 ## 0.8.1
 
 First public release.

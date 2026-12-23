@@ -1,3 +1,4 @@
+import { placesOf } from "../client/places";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ICON_CHOICES, parseIcon } from "../shared/icons";
@@ -274,7 +275,7 @@ describe("status line on a pinned row", () => {
 });
 
 describe("Pinned and the active space", () => {
-  const space: Space = { id: "s", name: "S", color: "auto", groupIds: ["g"], projectKeys: ["a"] };
+  const space: Space = { id: "s", name: "S", color: "auto", groupIds: ["g"], projectKeys: ["a"], items: [] };
   const pinned = [
     { key: "h1:p1", hostId: "h1", id: "p1" },
     { key: "h1:p2", hostId: "h1", id: "p2" },
@@ -290,18 +291,18 @@ describe("Pinned and the active space", () => {
   };
 
   it("shows everything without a space", () => {
-    assert.equal(pinnedInSpace(undefined, [group], pinned, keyOf).length, 3);
+    assert.equal(pinnedInSpace(undefined, placesOf([], [group]), pinned, keyOf).length, 3);
   });
 
   it("keeps pinned workspaces of the space's projects and groups only", () => {
-    const shown = pinnedInSpace(space, [group], pinned, keyOf).map((row) => row.key);
+    const shown = pinnedInSpace(space, placesOf([space], [group]), pinned, keyOf).map((row) => row.key);
     assert.deepEqual(shown, ["h1:p1", "h2:p3"]);
   });
 
   it("ignores a group the space does not include", () => {
     const other = { ...space, groupIds: [] };
     assert.deepEqual(
-      pinnedInSpace(other, [group], pinned, keyOf).map((row) => row.key),
+      pinnedInSpace(other, placesOf([other], [group]), pinned, keyOf).map((row) => row.key),
       ["h1:p1"],
     );
   });

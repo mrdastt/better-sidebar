@@ -19,7 +19,7 @@ import { TYPE } from "./ui/tokens";
 
 
 /**
- * A chat filed in a group: status, title, and the workspace it lives in. Pressing opens the
+ * A chat listed by itself, in a group or a space: status, title, and the workspace it lives in. Pressing opens the
  * chat tab. A chat that has gone away draws nothing; the next write prunes its ref.
  */
 export const ChatRow = memo(function ChatRow({
@@ -36,7 +36,7 @@ export const ChatRow = memo(function ChatRow({
   inbox?: string;
 }) {
   const agent = useAgent(chat, undefined, sameSnapshot);
-  if (!agent || agent.status === "closed") return null;
+  if (!agent) return null;
   return <Row chat={chat} agent={agent} tagHost={tagHost} nested={nested} inbox={inbox} />;
 });
 
@@ -181,7 +181,7 @@ function Row({
             ) : null}
           </View>
           {nested || inbox ? null : (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0, paddingLeft: metrics.slot + 8 }}>
             {tagHost ? <MachineTag hostId={chat.hostId} /> : null}
             {workspace && viewKey ? (
               <ProjectTag viewKey={viewKey} name={workspace.projectName} />
@@ -203,7 +203,7 @@ function Row({
           )}
         </Pressable>
       </View>
-      {menu.open ? <ChatMenu chat={chat} title={title} close={menu.close} /> : null}
+      {menu.open ? <ChatMenu chat={chat} workspace={agent.workspace} title={title} close={menu.close} /> : null}
     </View>
   );
 }

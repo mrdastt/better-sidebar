@@ -9,7 +9,7 @@ Install it on **one machine only**, the one that is online most. Every computer,
 ## What it does
 
 - **Groups** are folders of your own for projects, workspaces and single chats, from any machine.
-- **Spaces** show only the groups and projects you pick. A bar at the bottom of the sidebar switches between them.
+- **Spaces** hold groups, projects, single workspaces and single chats. Move something in from its menu, and a bar at the bottom of the sidebar switches between them.
 - **Order.** Drag projects, workspaces, chats, groups and machines, or sort a list by newest or recent activity. On touch, hold and then move; with the keyboard, press Alt+Enter.
 - **Labels.** Paseo's labels show on every row. You can give them a style and a colour, and add rules or automatic labels that the plugin applies for you.
 - **Pin new chats automatically** pins each chat you start yourself. It is off by default.

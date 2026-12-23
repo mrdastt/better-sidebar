@@ -1,6 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { WorkspaceIndicator } from "./model";
-import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { useHover, useSidebar } from "./context";
 import { Guided } from "./controls";
@@ -135,12 +134,12 @@ function StatusChip({
  * A project's idle workspaces older than the Older cut-off, folded behind one quiet "Older" row
  * with their count. Open for this session only, like Show more.
  */
-export function OlderFold({
+export function OlderFold<T>({
   older,
   row,
 }: {
-  older: NonNullable<RowList<WorkspaceRef>["older"]>;
-  row: (reference: WorkspaceRef) => ReactNode;
+  older: NonNullable<RowList<T>["older"]>;
+  row: (reference: T) => ReactNode;
 }) {
   const { theme, palette, metrics } = useSidebar();
   const hover = useHover();

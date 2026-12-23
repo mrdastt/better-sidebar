@@ -1,13 +1,19 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { parseIcon } from "../shared/icons";
-import { PROJECT_COLOR_NAMES, type Space } from "../shared/preferences";
+import { PROJECT_COLOR_NAMES, refKey, type Space } from "../shared/preferences";
+import type { SpaceItem } from "../shared/group-ops";
 import { useHover, useSidebar } from "./context";
 import { MenuBack, MenuCard, MenuDot, MenuItem, MenuSeparator } from "./controls";
+import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { ProjectFilterItem } from "./display-menu";
 import { useAskName } from "./dialogs";
 import { useGroupActions } from "./group-actions";
 import { currentSpace } from "./groups";
+import type { Workspace } from "./model";
+import { placesOf, type Placement } from "./places";
+import { useAgents, useWorkspaces } from "./source";
+import { SpaceMark } from "./space-picker";
 import type { SidebarData } from "./queries";
 import { ColorPage } from "./look-menus";
 import { SPACE_EMOJI } from "./space-bar-model";
@@ -79,7 +85,7 @@ export function SpaceMenu({
             key={space.id}
             label={space.name}
             submenu
-            leading={<MenuDot color={colors.group(space.id, space.color).fill} />}
+            leading={<SpaceMark space={space} />}
             onPress={() => setPage({ space: space.id })}
           />
         ))}
@@ -102,7 +108,7 @@ export function SpaceMenu({
           key={space.id}
           label={space.name}
           checked={active?.id === space.id}
-          leading={<MenuDot color={colors.group(space.id, space.color).fill} />}
+          leading={<SpaceMark space={space} />}
           onPress={() => {
             actions.setActiveSpace(space.id);
             close();
@@ -116,7 +122,40 @@ export function SpaceMenu({
   );
 }
 
-/** One space: its name, the groups and projects it holds, and delete. */
+type SingleItem = Space["items"][number];
+
+/** The names of the workspaces and chats that spaces hold by themselves, by ref key. */
+function useSingleNames(items: readonly SingleItem[]): ReadonlyMap<string, string> {
+  const joined = items.map(refKey).join("\u0000");
+  const wanted = useMemo(() => new Set(joined.split("\u0000")), [joined]);
+  const workspaces = useWorkspaces(
+    useMemo(() => {
+      const keyOf = (w: Workspace) => refKey({ kind: "workspace", hostId: w.hostId, workspaceId: w.ref.id });
+      return {
+        where: (w: Workspace) => wanted.has(keyOf(w)),
+        groupBy: (w: Workspace) => ({ key: keyOf(w), title: w.title ?? w.name }),
+      };
+    }, [wanted]),
+  );
+  const chats = useAgents(
+    useMemo(() => {
+      const keyOf = (a: PluginAgentSnapshot) => refKey({ kind: "chat", hostId: a.hostId, agentId: a.id });
+      return {
+        where: (a: PluginAgentSnapshot) => wanted.has(keyOf(a)),
+        groupBy: (a: PluginAgentSnapshot) => ({ key: keyOf(a), title: a.title?.trim() || a.provider }),
+      };
+    }, [wanted]),
+  );
+  return useMemo(
+    () => new Map([...workspaces, ...chats].map((group) => [group.key, group.title ?? group.key])),
+    [workspaces, chats],
+  );
+}
+
+/**
+ * One space: its look, what it holds, and delete. Ticking something that is in another space moves
+ * it here; the row names the space it is in now.
+ */
 function SpaceEditor({
   space,
   data,
@@ -130,7 +169,31 @@ function SpaceEditor({
 }) {
   const { preferences, colors } = useSidebar();
   const actions = useGroupActions(preferences);
-  const { groups } = preferences.values;
+  const { groups, spaces } = preferences.values;
+  const places = placesOf(spaces, groups);
+  // Single items: this space's first, then the other spaces'. One taken out stays listed while
+  // the page is open, so the press can be undone.
+  const [seen] = useState(() => new Map<string, SingleItem>());
+  for (const item of [space, ...spaces].flatMap((entry) => entry.items))
+    if (!seen.has(refKey(item))) seen.set(refKey(item), item);
+  const names = useSingleNames([...seen.values()]);
+  const singles = [...seen.values()].filter(
+    (item) => names.has(refKey(item)) || space.items.some((held) => refKey(held) === refKey(item)),
+  );
+  /** The check, the note and the press of one row. */
+  const pick = (item: SpaceItem, { spaceIds, via }: Placement) => {
+    const here = spaceIds.includes(space.id);
+    const holder = via?.kind === "group" ? via.name : undefined;
+    const other = spaces.find((entry) => spaceIds.includes(entry.id));
+    return {
+      checked: here,
+      value: here ? (holder && `with ${holder}`) : other && `in ${other.name}`,
+      onPress: () =>
+        here && via?.kind === "self"
+          ? actions.leaveSpace([item], space.id)
+          : actions.moveToSpace([item], space.id),
+    };
+  };
   const [page, setPage] = useState<"root" | "icon" | "color">("root");
   if (page !== "root")
     return <SpaceLookPage page={page} space={space} back={() => setPage("root")} close={close} />;
@@ -145,9 +208,8 @@ function SpaceEditor({
         <MenuItem
           key={group.id}
           label={group.name}
-          checked={space.groupIds.includes(group.id)}
           leading={<MenuDot color={colors.group(group.id, group.color).fill} />}
-          onPress={() => actions.toggleSpaceGroup(space.id, group.id)}
+          {...pick({ kind: "group", groupId: group.id }, places.group(group.id))}
         />
       ))}
       {data.projectOptions.length > 0 ? <MenuSeparator /> : null}
@@ -155,10 +217,28 @@ function SpaceEditor({
         <ProjectFilterItem
           key={option.viewKey}
           option={option}
-          checked={space.projectKeys.includes(option.viewKey)}
-          onPress={() => actions.toggleSpaceProject(space.id, option.viewKey)}
+          {...pick(
+            { kind: "project", hostId: option.reference.hostId, viewKey: option.viewKey },
+            places.project(option.reference.hostId, option.viewKey),
+          )}
         />
       ))}
+      {singles.length > 0 ? <MenuSeparator /> : null}
+      {singles.map((item) => {
+        const key = refKey(item);
+        const spaceIds = spaces
+          .filter((entry) => entry.items.some((held) => refKey(held) === key))
+          .map((entry) => entry.id);
+        const chat = item.kind === "chat";
+        return (
+          <MenuItem
+            key={key}
+            icon={chat ? "MessageSquare" : "GitBranch"}
+            label={names.get(key) ?? (chat ? "Chat not available" : "Workspace not available")}
+            {...pick(item, { spaceIds, via: spaceIds.length > 0 ? { kind: "self" } : null })}
+          />
+        );
+      })}
       <MenuSeparator />
       <MenuItem
         icon="Trash2"

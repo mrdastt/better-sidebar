@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { GroupColor, GroupRef, Group, Space } from "../shared/preferences";
 import { useOptionalSidebar } from "./context";
 import { moveToGroup, newId, pruneChats, withoutGroup } from "./groups";
-import { toggled } from "./model";
+import { moveToSpace, outOfSpace, type SpaceItem } from "../shared/group-ops";
 import { listKeys } from "./order";
 import type { Preferences } from "./preferences";
 
@@ -18,14 +18,17 @@ interface GroupActions {
   deleteGroup(id: string): void;
   /** Into a group, or out of every group when null. */
   moveTo(refs: readonly GroupRef[], groupId: string | null): void;
-  createSpace(name: string): void;
+  /** A new space. With `items` they move into it and the view stays; empty, it opens. */
+  createSpace(name: string, items?: readonly SpaceItem[]): void;
   renameSpace(id: string, name: string): void;
   setSpaceColor(id: string, color: GroupColor): void;
   /** One emoji; undefined shows the space's dot. */
   setSpaceIcon(id: string, icon: string | undefined): void;
   deleteSpace(id: string): void;
-  toggleSpaceGroup(id: string, groupId: string): void;
-  toggleSpaceProject(id: string, viewKey: string): void;
+  /** Into a space, out of the one each item was in. */
+  moveToSpace(items: readonly SpaceItem[], id: string): void;
+  /** Out of every space, or only out of `from`: an item then follows its group or project again. */
+  leaveSpace(items: readonly SpaceItem[], from?: string): void;
   /** Null shows everything. */
   setActiveSpace(id: string | null): void;
 }
@@ -35,16 +38,18 @@ const mapOne = <T extends { id: string }>(list: readonly T[], id: string, patch:
 
 export function useGroupActions(preferences: Preferences): GroupActions {
   const { update } = preferences;
-  // Every write to the groups also drops refs to chats that are gone.
+  // Every write to what groups and spaces hold also drops refs to chats that are gone.
   const store = useOptionalSidebar()?.live;
-  return useMemo<GroupActions>(
-    () => ({
+  return useMemo<GroupActions>(() => {
+    const pruned = <T extends { items: readonly GroupRef[] }>(list: T[]) =>
+      store ? pruneChats(list, store.get().liveChats) : list;
+    return {
       createGroup: (name, refs = []) =>
         update((current) => {
           const id = newId(current.groups, "g");
           const group: Group = { id, name, color: "auto", items: [] };
           const next = refs.reduce((groups, ref) => moveToGroup(groups, ref, id), [...current.groups, group]);
-          return { groups: store ? pruneChats(next, store.get().liveChats) : next };
+          return { groups: pruned(next) };
         }),
       renameGroup: (id, name) =>
         update((current) => ({ groups: mapOne(current.groups, id, { name }) })),
@@ -67,13 +72,15 @@ export function useGroupActions(preferences: Preferences): GroupActions {
       moveTo: (refs, groupId) =>
         update((current) => {
           const groups = refs.reduce((list, ref) => moveToGroup(list, ref, groupId), current.groups);
-          return { groups: store ? pruneChats(groups, store.get().liveChats) : groups };
+          return { groups: pruned(groups) };
         }),
-      createSpace: (name) =>
+      createSpace: (name, items = []) =>
         update((current) => {
           const id = newId(current.spaces, "s");
-          const space: Space = { id, name, color: "auto", groupIds: [], projectKeys: [] };
-          return { spaces: [...current.spaces, space], activeSpace: id };
+          const space: Space = { id, name, color: "auto", groupIds: [], projectKeys: [], items: [] };
+          const spaces = [...current.spaces, space];
+          if (items.length === 0) return { spaces, activeSpace: id };
+          return { spaces: pruned(items.reduce((list, item) => moveToSpace(list, current.groups, item, id), spaces)) };
         }),
       renameSpace: (id, name) =>
         update((current) => ({ spaces: mapOne(current.spaces, id, { name }) })),
@@ -86,22 +93,19 @@ export function useGroupActions(preferences: Preferences): GroupActions {
           spaces: current.spaces.filter((space) => space.id !== id),
           activeSpace: current.activeSpace === id ? null : current.activeSpace,
         })),
-      toggleSpaceGroup: (id, groupId) =>
+      moveToSpace: (items, id) =>
         update((current) => ({
-          spaces: current.spaces.map((space) =>
-            space.id === id ? { ...space, groupIds: toggled(space.groupIds, groupId) } : space,
+          spaces: pruned(
+            items.reduce((list, item) => moveToSpace(list, current.groups, item, id), [...current.spaces]),
           ),
         })),
-      toggleSpaceProject: (id, viewKey) =>
+      leaveSpace: (items, from) =>
         update((current) => ({
-          spaces: current.spaces.map((space) =>
-            space.id === id
-              ? { ...space, projectKeys: toggled(space.projectKeys, viewKey) }
-              : space,
+          spaces: pruned(
+            items.reduce((list, item) => outOfSpace(list, item, from), [...current.spaces]),
           ),
         })),
       setActiveSpace: (activeSpace) => update({ activeSpace }),
-    }),
-    [update, store],
-  );
+    };
+  }, [update, store]);
 }

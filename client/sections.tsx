@@ -14,6 +14,8 @@ import { STATUS_LABEL, toggled } from "./model";
 import { listKeys } from "./order";
 import { PinnedMenu, ProjectMenu } from "./row-menu";
 import { useMenu, useToggleExpanded } from "./ui-state";
+import { ChatRow } from "./chat-row";
+import type { ChatItem } from "./groups";
 import { WorkspaceRow, type RowVariant } from "./workspace-row";
 import { useProject } from "./source";
 import { TYPE, radius } from "./ui/tokens";
@@ -668,7 +670,7 @@ export function RowListView({
   projectIcon = false,
   dragKey,
 }: {
-  list: RowList<WorkspaceRef>;
+  list: RowList<WorkspaceRef | ChatItem>;
   variant: RowVariant;
   projectIcon?: boolean;
   /** The whole list already sits under a host heading. */
@@ -676,24 +678,32 @@ export function RowListView({
   /** The order list key of these rows, for lists that drag. */
   dragKey?: string;
 }) {
-  const rowOf = (reference: WorkspaceRef, underHost: boolean) => (
-    <WorkspaceRow
-      key={reference.key}
-      reference={reference}
-      variant={variant}
-      underHost={underHost}
-      projectIcon={projectIcon}
-    />
-  );
-  const { on } = useSidebar();
+  const { on, hosts } = useSidebar();
+  // A Space's single chats sit between the workspaces in Status and Flat.
+  const rowOf = (reference: WorkspaceRef | ChatItem, underHost: boolean) =>
+    "indicator" in reference ? (
+      <ChatRow
+        key={`chat:${reference.key}`}
+        chat={reference}
+        tagHost={!underHost && hosts.list.length > 1}
+      />
+    ) : (
+      <WorkspaceRow
+        key={reference.key}
+        reference={reference}
+        variant={variant}
+        underHost={underHost}
+        projectIcon={projectIcon}
+      />
+    );
   const parentOf = useLive((state) => state.parentOf);
   /** Rows as one drag list; a project's rows can also drop onto a group. */
-  const rowsOf = (all: readonly WorkspaceRef[], keys: readonly string[], underHost: boolean) => {
+  const rowsOf = (all: readonly (WorkspaceRef | ChatItem)[], keys: readonly string[], underHost: boolean) => {
     // Tree: workspaces an agent made sit under their parent, and move with it.
     const { top: rows, children } = on.tree
       ? nestRows(all, parentOf)
-      : { top: all, children: new Map<string, WorkspaceRef[]>() };
-    const row = (reference: WorkspaceRef, underHost: boolean) => {
+      : { top: all, children: new Map<string, (WorkspaceRef | ChatItem)[]>() };
+    const row = (reference: WorkspaceRef | ChatItem, underHost: boolean) => {
       const kids = children.get(reference.key);
       const own = rowOf(reference, underHost);
       if (!kids) return own;
@@ -916,7 +926,7 @@ function ProjectRows({ indent, children }: { indent: boolean; children: ReactNod
   return indent ? <Guided>{children}</Guided> : <>{children}</>;
 }
 
-export function StatusGroupView({ section }: { section: StatusSection<WorkspaceRef> }) {
+export function StatusGroupView({ section }: { section: StatusSection<WorkspaceRef | ChatItem> }) {
   const { metrics } = useSidebar();
   const glyph = (
     <LeadingSlot>

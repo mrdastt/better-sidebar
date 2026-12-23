@@ -80,6 +80,8 @@ export function HoverLayer({
   // Mirrors for callbacks so their identities stay stable.
   const live = useRef<{ key: string | null; open: boolean }>({ key: null, open: false });
   const pending = useRef<Pending | null>(null);
+  // The row whose card is being measured: neither pending nor open yet.
+  const opening = useRef<string | null>(null);
   // Bumped by every open and hide so a stale measurement is dropped.
   const turn = useRef(0);
   const timers = useRef<{ close?: ReturnType<typeof setTimeout>; frame?: number }>({});
@@ -111,6 +113,7 @@ export function HoverLayer({
 
   const hide = useCallback(() => {
     turn.current += 1;
+    opening.current = null;
     clearPending();
     clearFrame();
     if (!live.current.key) return;
@@ -153,9 +156,12 @@ export function HoverLayer({
   const open = useCallback(
     (key: string, row: View | null, x: number, render: () => ReactNode) => {
       const mine = ++turn.current;
+      opening.current = key;
       const portaled = canPortal();
       void Promise.all([measure(root.current), measure(row)]).then(([box, rect]) => {
-        if (!box || !rect || turn.current !== mine) return undefined;
+        if (turn.current !== mine) return undefined;
+        opening.current = null;
+        if (!box || !rect) return undefined;
         const place = placeBubble({
           row: portaled
             ? { top: rect.y, bottom: rect.y + rect.height }
@@ -184,14 +190,14 @@ export function HoverLayer({
 
   const enter = useCallback(
     (key: string, row: View | null, x: number, render: () => ReactNode) => {
-      if (live.current.open && live.current.key === key) return;
+      if ((live.current.open && live.current.key === key) || opening.current === key) return;
       if (pending.current && pending.current.key === key) {
         pending.current.row = row;
         pending.current.x = x;
         pending.current.render = render;
         return;
       }
-      if (live.current.open) hide();
+      if (live.current.open || opening.current) hide();
       else clearPending();
       const timer = setTimeout(() => {
         const current = pending.current;
@@ -207,7 +213,7 @@ export function HoverLayer({
   const leave = useCallback(
     (key: string) => {
       if (pending.current?.key === key) clearPending();
-      if (live.current.key === key) hide();
+      if (live.current.key === key || opening.current === key) hide();
     },
     [clearPending, hide],
   );

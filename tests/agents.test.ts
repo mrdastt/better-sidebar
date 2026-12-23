@@ -142,7 +142,7 @@ describe("sidebar edits", () => {
     const id = made.id;
     const withSpace = {
       ...made.layout,
-      spaces: [{ id: "s1", name: "S", color: "auto" as const, groupIds: [id], projectKeys: [] }],
+      spaces: [{ id: "s1", name: "S", color: "auto" as const, groupIds: [id], projectKeys: [], items: [] }],
       order: { groups: [id] },
     };
     const gone = ok(deleteGroup(withSpace, { group: id }));

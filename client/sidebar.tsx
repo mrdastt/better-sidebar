@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, View, useWindowDimensions, type ScrollView as NativeScrollView } from "react-native";
-import { type PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { makeColors } from "./colors";
 import { metricsFor } from "./ui/metrics";
@@ -34,8 +34,9 @@ import {
   currentSpace,
   hiddenBySpace,
   pinnedInSpace,
-  restrictRows,
+  rowsWithChats,
   spaceToShow,
+  statusWithChats,
   treeDisclosures,
   treeIsEmpty,
 } from "./groups";
@@ -49,9 +50,11 @@ import {
 } from "./layout";
 import { useLocalHostId } from "./local-host";
 import { listKeys, machineComparer, orderItems, PINNED_SORT, type OrderState } from "./order";
-import { filterCount, WORKSPACE_LIMIT } from "./model";
+import { filterCount, quickMatches, WORKSPACE_LIMIT, type WorkspaceIndicator } from "./model";
 import { makePalette } from "./palette";
+import { lastWorkspaceSettings } from "../shared/preferences";
 import { LayoutRefresh, usePreferences, type Preferences } from "./preferences";
+import { chatsInSpace, chatsUnder, inboxInSpace, placesOf } from "./places";
 import { useProjectOrder, useSidebarData, type SidebarData } from "./queries";
 import { AutoPinWatch } from "./auto-pin-watch";
 import { RuntimeProvider, useProjectDirectory } from "./runtime";
@@ -201,7 +204,22 @@ function SidebarContent({
     openTerminal: (ref) => viewRef.current.navigation.openTerminal(ref),
     openProject: (ref) => viewRef.current.navigation.openProject(ref),
   }));
-  const liveState = useLiveState(view, data);
+  const space = currentSpace(values.spaces, on.activeSpace);
+  const places = useMemo(() => placesOf(values.spaces, values.groups), [values.spaces, values.groups]);
+  // Tree: a chat moved to another space, or listed by itself in this one, leaves its workspace's list.
+  const chatsByWorkspace = useMemo(
+    () =>
+      space
+        ? new Map(
+            [...data.chatsByWorkspace].map(([key, chats]) => [
+              key,
+              chatsUnder(space, places, chats, chats[0] && data.homes.get(chats[0].key)),
+            ]),
+          )
+        : data.chatsByWorkspace,
+    [space, places, data.chatsByWorkspace, data.homes],
+  );
+  const liveState = useLiveState(view, { ...data, chatsByWorkspace });
   const [live] = useState(() => new LiveStore(liveState));
   useLayoutEffect(() => live.set(liveState), [live, liveState]);
   const context = useMemo<SidebarContextValue>(
@@ -256,10 +274,40 @@ function SidebarContent({
     [values.view, on.headings, values.collapsed, compareHosts, expanded, activeKey, metrics],
   );
   const treeMode = values.view === "machine" || values.view === "default";
-  const space = currentSpace(values.spaces, on.activeSpace);
-  const allowed = useMemo(
-    () => allowedRowKeys(space, values.groups, data.facts),
-    [space, values.groups, data.facts],
+  const allowed = useMemo(() => allowedRowKeys(space, places, data.facts), [space, places, data.facts]);
+  // The Inbox strip and the status chips also see pinned rows and past the quick filters.
+  const allowedKnown = useMemo(
+    () => allowedRowKeys(space, places, { rows: data.known }),
+    [space, places, data.known],
+  );
+  const singleChats = useMemo(
+    () => chatsInSpace(space, places, data.chats, data.homes),
+    [space, places, data.chats, data.homes],
+  );
+  const quickFilter = values.quickFilter;
+  const spaceChats = useMemo(
+    () =>
+      quickFilter.length === 0
+        ? singleChats
+        : singleChats.filter((chat) => quickFilter.some((quick) => quickMatches(quick, chat.indicator))),
+    [singleChats, quickFilter],
+  );
+  const inbox = useMemo(
+    () =>
+      space && on.inbox
+        ? inboxInSpace(space, places, allowedKnown, data.inbox.workspaces, data.chats, data.homes)
+        : data.inbox,
+    [space, places, on.inbox, allowedKnown, data.inbox, data.chats, data.homes],
+  );
+  const statusCounts = useMemo(
+    () =>
+      new Map(
+        statusWithChats(data.counted, allowedKnown, on.statusChips ? singleChats : []).map((group) => [
+          group.key as WorkspaceIndicator,
+          group.items.length,
+        ]),
+      ),
+    [data.counted, allowedKnown, singleChats, on.statusChips],
   );
   const ordering = useMemo<OrderState>(
     () => ({
@@ -275,11 +323,11 @@ function SidebarContent({
     () =>
       pinnedInSpace(
         space,
-        values.groups,
+        places,
         data.pinned,
         (ref) => data.pinnedViewKeys.get(ref.key) ?? "",
       ),
-    [space, values.groups, data.pinned, data.pinnedViewKeys],
+    [space, places, data.pinned, data.pinnedViewKeys],
   );
   const pinned = useMemo(
     () =>
@@ -311,32 +359,28 @@ function SidebarContent({
           multiHost: data.multiHost,
           ordering,
           chats: data.chats,
+          spaceChats,
           subProjects: values.subProjects,
         },
         state,
       ),
-    [data.projects, data.facts, data.multiHost, data.chats, values, on, ordering, state],
+    [data.projects, data.facts, data.multiHost, data.chats, spaceChats, values, on, ordering, state],
   );
   const statuses = useMemo(
     () =>
-      buildStatusGroups(
-        data.statusGroups
-          .map((group) => ({ ...group, items: restrictRows(group.items, allowed) }))
-          .filter((group) => group.items.length > 0),
-        state,
-      ),
-    [data.statusGroups, allowed, state],
+      buildStatusGroups(statusWithChats(data.statusGroups, allowed, spaceChats), state),
+    [data.statusGroups, allowed, spaceChats, state],
   );
   const flat = useMemo(
     () =>
       buildRowList(
         "flat",
-        restrictRows(data.flat, allowed),
+        rowsWithChats(data.flat, allowed, spaceChats, data.homes),
         { ...state, groupHosts: false },
         // Flat is meant to be one long list, so it folds far later than a project does.
         { limit: WORKSPACE_LIMIT * 5 },
       ),
-    [data.flat, allowed, state],
+    [data.flat, data.homes, allowed, spaceChats, state],
   );
 
   const hidden = useMemo(
@@ -369,7 +413,7 @@ function SidebarContent({
   const scrollY = useRef(0);
   const [inboxPin] = useState(() => new InboxPin());
   inboxPin.wheel = (deltaY) => scroller.current?.scrollTo({ y: Math.max(0, scrollY.current + deltaY), animated: false });
-  const inboxShown = on.inbox && data.inbox.workspaces.length + data.inbox.chats.length > 0;
+  const inboxShown = on.inbox && inbox.workspaces.length + inbox.chats.length > 0;
   const beforeChips = useRef<number | null>(null);
   const chipsOn = values.quickFilter.length > 0;
   const chipsWereOn = useRef(chipsOn);
@@ -387,18 +431,25 @@ function SidebarContent({
   };
 
   // Opening a workspace that the current Space hides switches to a Space that shows it. Only a
-  // change of the open workspace counts, so picking a Space by hand is never undone.
+  // change of the open workspace counts, so picking a Space by hand is never undone; the app
+  // opening the last workspace again after a reload is no change.
+  const last = useSettings(lastWorkspaceSettings);
   const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (readOnly || !activeKey || handled.current === activeKey) return;
-    const target = spaceToShow(values.spaces, values.groups, data.facts, on.activeSpace, activeKey);
+    if (readOnly || !activeKey || handled.current === activeKey || last.status === "loading") return;
     // An unknown workspace may still load: look again when the facts change.
     const known = [...data.facts.rows.values()].some((rows) =>
       rows.some((r) => r.key === activeKey),
     );
-    if (known) handled.current = activeKey;
+    if (!known) return;
+    const restored = handled.current === null && last.status === "ready" && last.values.key === activeKey;
+    handled.current = activeKey;
+    if (restored) return;
+    if (last.status === "ready") void last.save({ key: activeKey }, last.revision);
+    const chats = data.chatsByWorkspace.get(activeKey);
+    const target = spaceToShow(values.spaces, places, data.facts, on.activeSpace, activeKey, chats);
     if (target !== undefined) groupActions.setActiveSpace(target);
-  }, [readOnly, activeKey, values.spaces, values.groups, on.activeSpace, data.facts, groupActions]);
+  }, [readOnly, activeKey, values.spaces, places, on.activeSpace, data.facts, data.chatsByWorkspace, groupActions, last]);
 
   return (
     <SidebarContextProvider value={context}>
@@ -439,7 +490,7 @@ function SidebarContent({
                     >
                       {readOnly ? null : <SpaceCommands />}
                       {on.inbox ? (
-                        <InboxStrip workspaces={data.inbox.workspaces} chats={data.inbox.chats} pin={inboxPin} />
+                        <InboxStrip workspaces={inbox.workspaces} chats={inbox.chats} pin={inboxPin} />
                       ) : null}
                       <PinnedSection list={pinned} />
                       {!treeMode || !listEmpty || filtered || data.projects.length > 0 ? (
@@ -454,7 +505,7 @@ function SidebarContent({
                           }
                           chips={
                             on.statusChips ? (
-                              <StatusChips counts={data.statusCounts} onBeforeFilter={saveScrollForChips} />
+                              <StatusChips counts={statusCounts} onBeforeFilter={saveScrollForChips} />
                             ) : null
                           }
                         />
@@ -475,10 +526,14 @@ function SidebarContent({
                           action={{ label: "Clear filters", onPress: clearFilters }}
                         />
                       ) : null}
-                      {listEmpty && !filtered && space ? (
+                      {listEmpty && !filtered && space && pinnedShown.length === 0 ? (
                         <EmptyCard
                           title="Nothing in this space"
-                          description="Add groups or projects to it, or show all."
+                          description={
+                            pointer
+                              ? "Right-click a chat, workspace or project and choose Move to space."
+                              : "Open a chat, workspace or project's menu and choose Move to space."
+                          }
                           action={{ label: "Show all", onPress: () => groupActions.setActiveSpace(null) }}
                         />
                       ) : null}
@@ -502,7 +557,7 @@ function SidebarContent({
                     </ScrollView>
                   </StickyBase.Provider>
                   {on.inbox ? (
-                    <InboxPinned workspaces={data.inbox.workspaces} chats={data.inbox.chats} pin={inboxPin} />
+                    <InboxPinned workspaces={inbox.workspaces} chats={inbox.chats} pin={inboxPin} />
                   ) : null}
                 </View>
                 <View style={footBars ? { marginBottom: footClearance } : null}>

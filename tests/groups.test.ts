@@ -21,6 +21,7 @@ import {
   type TreeInput,
 } from "../client/groups";
 import type { ListState } from "../client/layout";
+import { placesOf } from "../client/places";
 import type { OrderState } from "../client/order";
 
 const H1 = "h1";
@@ -336,6 +337,7 @@ describe("spaces", () => {
     color: "auto",
     groupIds: ["g"],
     projectKeys: ["b"],
+      items: [],
   };
 
   it("shows only the space's groups and projects", () => {
@@ -381,9 +383,9 @@ describe("spaces", () => {
   });
 
   it("limits status and flat rows to the same set", () => {
-    const allowed = allowedRowKeys(space, [g, other], { rows, indicators: status() });
+    const allowed = allowedRowKeys(space, placesOf([space], [g, other]), { rows });
     assert.deepEqual([...(allowed ?? [])].sort(), ["h1:w1", "h1:w2", "h1:w4"]);
-    assert.equal(allowedRowKeys(undefined, [g], { rows, indicators: status() }), null);
+    assert.equal(allowedRowKeys(undefined, placesOf([], [g]), { rows }), null);
     assert.deepEqual(
       restrictRows([w1, w3, w4], allowed).map((row) => row.id),
       ["w1", "w4"],
@@ -395,7 +397,7 @@ describe("spaces", () => {
   });
 
   it("reports an empty tree", () => {
-    const none: Space = { id: "n", name: "None", color: "auto", groupIds: [], projectKeys: [] };
+    const none: Space = { id: "n", name: "None", color: "auto", groupIds: [], projectKeys: [], items: [] };
     const tree = buildTree(input({ spaces: [none], activeSpace: "n" }), state());
     assert.equal(treeIsEmpty(tree), true);
   });
@@ -446,6 +448,7 @@ describe("editing groups", () => {
       color: "auto",
       groupIds: ["a", "b"],
       projectKeys: [],
+      items: [],
     };
     const result = withoutGroup([a, b], [space], "a");
     assert.deepEqual(
@@ -576,12 +579,12 @@ describe("chats in groups", () => {
 });
 
 describe("hidden by space", () => {
-  const space: Space = { id: "s", name: "S", color: "auto", groupIds: [], projectKeys: ["a"] };
+  const space: Space = { id: "s", name: "S", color: "auto", groupIds: [], projectKeys: ["a"], items: [] };
   const facts = input().facts;
   const total = [...facts.rows.values()].reduce((sum, list) => sum + list.length, 0);
 
   it("counts the listed workspaces the space hides and the pinned ones", () => {
-    const allowed = allowedRowKeys(currentSpace([space], "s"), [], facts);
+    const allowed = allowedRowKeys(currentSpace([space], "s"), placesOf([space], []), facts);
     const shown = allowed?.size ?? 0;
     assert.ok(shown > 0 && shown < total);
     assert.equal(hiddenBySpace(facts, allowed, { all: 3, shown: 1 }), total - shown + 2);
@@ -619,24 +622,24 @@ describe("sub-projects in the tree", () => {
 describe("space for the open workspace", () => {
   const facts = { rows, indicators: status() };
   const spaces: Space[] = [
-    { id: "s1", name: "One", color: "auto", groupIds: [], projectKeys: ["a"] },
-    { id: "s2", name: "Two", color: "auto", groupIds: [], projectKeys: ["b"] },
+    { id: "s1", name: "One", color: "auto", groupIds: [], projectKeys: ["a"], items: [] },
+    { id: "s2", name: "Two", color: "auto", groupIds: [], projectKeys: ["b"], items: [] },
   ];
 
   it("stays when the workspace is in the current space or no space is on", () => {
-    assert.equal(spaceToShow(spaces, [], facts, "s1", w1.key), undefined);
-    assert.equal(spaceToShow(spaces, [], facts, null, w4.key), undefined);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", w1.key), undefined);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, null, w4.key), undefined);
   });
 
   it("switches to the first space that holds it", () => {
-    assert.equal(spaceToShow(spaces, [], facts, "s1", w4.key), "s2");
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", w4.key), "s2");
   });
 
   it("switches to All when no space holds it", () => {
-    assert.equal(spaceToShow(spaces, [], facts, "s1", w5.key), null);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", w5.key), null);
   });
 
   it("waits for a workspace it does not know yet", () => {
-    assert.equal(spaceToShow(spaces, [], facts, "s1", "h9:nope"), undefined);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", "h9:nope"), undefined);
   });
 });

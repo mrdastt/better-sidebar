@@ -19,6 +19,7 @@ import {
   type ProjectInput,
 } from "./layout";
 import { moveToGroup, newId, withoutGroup } from "../shared/group-ops";
+import { placesOf, type Places } from "./places";
 import { aggregateIndicator } from "./model";
 import { nestSubProjects } from "./nesting";
 import {
@@ -134,6 +135,8 @@ export interface TreeInput<P extends Item, T extends RowItem> {
   ordering: OrderState;
   /** Chats that exist and can show; a chat ref in a group that is not here drops out. */
   chats: readonly ChatItem[];
+  /** Chats the active space shows as rows of their own (client/places.ts), listed after the projects. */
+  spaceChats?: readonly ChatItem[];
   /** Child project view key to its parent's; both in one list nests the child under it. */
   subProjects?: Readonly<Record<string, string>>;
   /** Manual keeps the dragged machine order; Name and Recent follow `state.compareHosts`. */
@@ -158,38 +161,24 @@ function visibleGroups(
   return space ? groups.filter((group) => space.groupIds.includes(group.id)) : [...groups];
 }
 
-/**
- * Whether the active space lets a row show: its projects, plus anything in its groups. Without
- * a space every row shows. Groups count even while the group level is hidden.
- */
+/** Whether the active space lets a row show. Without a space every row shows. */
 function spaceFilter(
   space: Space | undefined,
-  groups: readonly Group[],
+  places: Places,
 ): (row: RowItem, viewKey: string) => boolean {
   if (!space) return () => true;
-  const projects = new Set<string>();
-  const rows = new Set<string>();
-  for (const group of groups) {
-    if (!space.groupIds.includes(group.id)) continue;
-    for (const ref of group.items) {
-      if (ref.kind === "project") projects.add(hostViewKey(ref.hostId, ref.viewKey));
-      if (ref.kind === "workspace") rows.add(hostRowKey(ref.hostId, ref.workspaceId));
-    }
-  }
-  return (row, viewKey) =>
-    space.projectKeys.includes(viewKey) ||
-    projects.has(hostViewKey(row.hostId, viewKey)) ||
-    rows.has(hostRowKey(row.hostId, row.id));
+  return ({ hostId, id }, viewKey) =>
+    places.workspace({ hostId, id, viewKey }).spaceIds.includes(space.id);
 }
 
 /** Keys of the rows the active space lets through; null means every row. */
 export function allowedRowKeys<T extends RowItem>(
   space: Space | undefined,
-  groups: readonly Group[],
-  facts: ProjectFacts<T>,
+  places: Places,
+  facts: Pick<ProjectFacts<T>, "rows">,
 ): Set<string> | null {
   if (!space) return null;
-  const allowed = spaceFilter(space, groups);
+  const allowed = spaceFilter(space, places);
   const keep = new Set<string>();
   for (const [viewKey, rows] of facts.rows)
     for (const row of rows) if (allowed(row, viewKey)) keep.add(row.key);
@@ -198,22 +187,30 @@ export function allowedRowKeys<T extends RowItem>(
 
 /**
  * Where to go so the open workspace shows: `undefined` when it already does (or is unknown),
- * else the first space that holds it, else null for All.
+ * else the first space that holds it, else one that holds a chat of it, else null for All.
+ * `chats` are the workspace's own; a space that shows one of them shows enough to stay.
  */
 export function spaceToShow<T extends RowItem>(
   spaces: readonly Space[],
-  groups: readonly Group[],
-  facts: ProjectFacts<T>,
+  places: Places,
+  facts: Pick<ProjectFacts<T>, "rows">,
   activeSpace: string | null,
   rowKey: string,
+  chats: readonly { hostId: string; id: string }[] = [],
 ): string | null | undefined {
   const current = currentSpace(spaces, activeSpace);
   if (!current) return undefined;
-  const known = [...facts.rows.values()].some((rows) => rows.some((row) => row.key === rowKey));
-  if (!known) return undefined;
-  const holds = (space: Space) => allowedRowKeys(space, groups, facts)?.has(rowKey) ?? true;
-  if (holds(current)) return undefined;
-  return spaces.find(holds)?.id ?? null;
+  for (const [viewKey, rows] of facts.rows) {
+    const row = rows.find((item) => item.key === rowKey);
+    if (!row) continue;
+    const home = { hostId: row.hostId, id: row.id, viewKey };
+    const ids = [
+      ...places.workspace(home).spaceIds,
+      ...chats.flatMap((chat) => places.chat(chat, home).spaceIds),
+    ];
+    return ids.includes(current.id) ? undefined : (ids[0] ?? null);
+  }
+  return undefined;
 }
 
 /** The rows a set of allowed keys lets through; null lets everything through. */
@@ -237,6 +234,50 @@ const entryIndicators = <P extends Item, T extends RowItem>(
   );
 
 /**
+ * The flat view's rows: the allowed ones in order, with each chat of `chats` where its workspace
+ * would be; chats of a workspace that is not in the list come last.
+ */
+export function rowsWithChats<T extends Item>(
+  rows: readonly T[],
+  allowed: ReadonlySet<string> | null,
+  chats: readonly ChatItem[],
+  homes: ReadonlyMap<string, { key: string }>,
+): (T | ChatItem)[] {
+  const left = new Set(chats);
+  const out: (T | ChatItem)[] = [];
+  for (const row of rows) {
+    if (!allowed || allowed.has(row.key)) out.push(row);
+    for (const chat of left)
+      if (homes.get(chat.key)?.key === row.key) {
+        out.push(chat);
+        left.delete(chat);
+      }
+  }
+  return [...out, ...left];
+}
+
+/** The Status view's groups for a space: its rows, and its single chats under their own status. */
+export function statusWithChats<T extends Item>(
+  groups: readonly { key: string; title: string | null; items: readonly T[] }[],
+  allowed: ReadonlySet<string> | null,
+  chats: readonly ChatItem[],
+): { key: string; title: string | null; items: (T | ChatItem)[] }[] {
+  const known = new Set(groups.map((group) => group.key));
+  const extra = [...new Set(chats.map((chat) => chat.indicator))]
+    .filter((key) => !known.has(key))
+    .map((key) => ({ key, title: null, items: [] }));
+  return [...groups, ...extra]
+    .map((group) => ({
+      ...group,
+      items: [
+        ...restrictRows(group.items, allowed),
+        ...chats.filter((chat) => chat.indicator === group.key),
+      ],
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+/**
  * Build the machine or group view. By machine nests machine > group > project, or with
  * `groupFirst` shows groups on top and only ungrouped projects under their machine. By group
  * lists groups first (empty ones too, as drop targets) and the rest under "Ungrouped". Groups
@@ -254,7 +295,8 @@ export function buildTree<P extends Item, T extends RowItem>(
     ordering.order[listKeys.groups],
     shown.map((group) => group.id),
   ).map((id) => shown.find((group) => group.id === id) as Group);
-  const inSpace = spaceFilter(space, input.groups);
+  const places = placesOf(input.spaces, input.groups);
+  const inSpace = spaceFilter(space, places);
 
   // Every listed row by host and id, and which project it belongs to.
   const rowIndex = new Map<string, T>();
@@ -274,6 +316,7 @@ export function buildTree<P extends Item, T extends RowItem>(
 
   // What groups hold, so Ungrouped can leave it out (unless "show in both").
   const groupOnly = input.groupedItems === "groupOnly";
+  const grouped = new Set(groups.flatMap((group) => group.items.map(refKey)));
   const claimedRows = new Set<string>();
   const ownRows = new Set<string>();
   for (const group of groups)
@@ -343,6 +386,20 @@ export function buildTree<P extends Item, T extends RowItem>(
       });
       if (entry) entries.push(entry);
     }
+    for (const chat of input.spaceChats ?? []) {
+      if (hostId !== null && chat.hostId !== hostId) continue;
+      const ref: GroupRef = { kind: "chat", hostId: chat.hostId, agentId: chat.id };
+      // A chat in a group that shows is listed there.
+      if (grouped.has(refKey(ref)) && (groupOnly || places.chat(chat, undefined).via?.kind !== "self"))
+        continue;
+      entries.push({
+        type: "chat",
+        key: `space|${chat.key}`,
+        orderKey: refKey(ref),
+        chat,
+        tagHost: multiHost && hostId === null,
+      });
+    }
     // Projects are in name order until the list is dragged or given a sort.
     return withSubProjects(
       orderItems(entries, listKeys.projects(hostId), ordering, {
@@ -372,7 +429,8 @@ export function buildTree<P extends Item, T extends RowItem>(
       if (ref.kind === "project") {
         const entry = projectEntry(ref.viewKey, ref.hostId, {
           // Workspaces filed on their own sit where they were put.
-          skip: (row) => groupOnly && ownRows.has(row.key),
+          // Ones with a space of their own show there.
+          skip: (row) => (groupOnly && ownRows.has(row.key)) || !inSpace(row, ref.viewKey),
           scope: `group:${group.id}`,
           tag: multiHost && hostId === null,
           orderKey: refKey(ref),
@@ -380,7 +438,7 @@ export function buildTree<P extends Item, T extends RowItem>(
         if (entry) entries.push(entry);
       } else if (ref.kind === "workspace") {
         const row = rowIndex.get(hostRowKey(ref.hostId, ref.workspaceId));
-        if (row)
+        if (row && inSpace(row, viewKeyOf.get(row.key) ?? ""))
           entries.push({
             type: "row",
             key: `${group.id}|${row.key}`,
@@ -391,7 +449,7 @@ export function buildTree<P extends Item, T extends RowItem>(
       } else {
         const chat = chatIndex.get(hostRowKey(ref.hostId, ref.agentId));
         // A missing or closed chat drops out; the next write prunes its ref.
-        if (chat)
+        if (chat && (!space || places.chat(chat, undefined).spaceIds.includes(space.id)))
           entries.push({
             type: "chat",
             key: `${group.id}|${chat.key}`,
@@ -435,8 +493,8 @@ export function buildTree<P extends Item, T extends RowItem>(
       const all = [...inGroups.flatMap((node) => node.entries), ...entries];
       machines.push({
         ...heading(hostId === null ? "" : keys.host(hostId), all),
-        // A machine heading counts its workspaces, as Paseo counts a host's.
-        count: all.flatMap(entryRowKeys).length,
+        // A machine heading counts its workspaces, as Paseo counts a host's, and a space's single chats.
+        count: all.flatMap(entryRowKeys).length + entries.filter((entry) => entry.type === "chat").length,
         hostId,
         groups: inGroups,
         entries,
@@ -499,10 +557,13 @@ export function treeIsEmpty<P extends Item, T extends RowItem>(tree: Tree<P, T>)
 // Group editing ------------------------------------------------------------------------------
 
 /**
- * The groups without the chats that are gone. A machine with no known chat keeps its refs, as
+ * The groups (or spaces) without the chats that are gone. A machine with no known chat keeps its refs, as
  * it may be offline or its chat list not loaded yet.
  */
-export function pruneChats(groups: readonly Group[], live: ReadonlySet<string>): Group[] {
+export function pruneChats<T extends { items: readonly GroupRef[] }>(
+  groups: readonly T[],
+  live: ReadonlySet<string>,
+): T[] {
   const known = new Set([...live].map((key) => key.slice(0, key.indexOf("|"))));
   return groups.map((group) => {
     const items = group.items.filter(
@@ -518,18 +579,15 @@ export function pruneChats(groups: readonly Group[], live: ReadonlySet<string>):
 /** Identity of a chat among the live ones, as `pruneChats` expects. */
 export const chatKey = hostRowKey;
 
-/**
- * Pinned rows the active space lets through. A pinned workspace shows when its project is in the
- * space, or it or its project sits in one of the space's groups. Without a space all show.
- */
+/** Pinned rows the active space lets through, by the same rule as the list. Without a space all show. */
 export function pinnedInSpace<T extends RowItem>(
   space: Space | undefined,
-  groups: readonly Group[],
+  places: Places,
   pinned: readonly T[],
   viewKeyOf: (row: T) => string,
 ): T[] {
   if (!space) return [...pinned];
-  const allowed = spaceFilter(space, groups);
+  const allowed = spaceFilter(space, places);
   return pinned.filter((row) => allowed(row, viewKeyOf(row)));
 }
 

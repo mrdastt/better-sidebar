@@ -65,7 +65,7 @@ export interface LiveState {
   chats: ReadonlyMap<string, readonly ChatItem[]>;
   /** Tree: the parent workspace key of each workspace an agent made, by ref key. */
   parentOf: ReadonlyMap<string, string>;
-  /** Open chats by host and id, so a write can drop group refs to chats that are gone. */
+  /** Chats that exist, by host and id, so a write can drop group and space refs to chats that are gone. */
   liveChats: ReadonlySet<string>;
   /** Ids of the chats waiting for a permission answer. */
   waiting: ReadonlySet<string>;

@@ -285,7 +285,8 @@ describe("a saved layout from an older version", () => {
 
   it("loads with nothing lost", () => {
     assert.equal(parsed.view, "flat");
-    assert.deepEqual(parsed.spaces, raw.spaces);
+    // Single items came in 0.9.0; everything the file held is as it was.
+    assert.deepEqual(parsed.spaces, (raw.spaces as object[]).map((space) => ({ ...space, items: [] })));
     assert.deepEqual(parsed.groups, raw.groups);
     assert.deepEqual(parsed.order, raw.order);
     assert.deepEqual(parsed.sorts, raw.sorts);
