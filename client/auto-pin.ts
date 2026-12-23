@@ -8,18 +8,25 @@ import { SKIP_PIN_LABEL } from "../shared/plugin-keys";
 /** A workspace is new for this long after it was created; later it is left alone. */
 export const AUTO_PIN_WINDOW_MS = 2 * 60_000;
 
-/**
- * Marks of chats you did not start: Paseo's schedule runs, and chats another plugin runs and
- * labels so (shared/plugin-keys.ts).
- */
+/** Explicit marks: Paseo's schedule runs, and the label that asks not to be pinned. */
 const SKIP_KEYS = new Set(["paseo.schedule-id", "paseo.schedule-run", SKIP_PIN_LABEL]);
 
 /**
- * Whether labels (a workspace's label names, or a chat's label map) carry a skip mark. Labels
- * only: plugin metadata, such as a raised state, also lands on chats you started yourself.
+ * Whether a workspace's label names carry an explicit mark. Any other name says nothing about
+ * who made it: you can label a workspace with anything.
  */
-export function hasSkipMark(labels: readonly string[] | Readonly<Record<string, unknown>>): boolean {
-  return (Array.isArray(labels) ? labels : Object.keys(labels)).some((key) => SKIP_KEYS.has(key));
+export function workspaceMarkedSkip(names: readonly string[]): boolean {
+  return names.some((name) => SKIP_KEYS.has(name));
+}
+
+/**
+ * Whether a chat's label map shows that a program started it. Paseo puts no labels on a chat you
+ * start in the app; only the CLI, the API and plugins write them, so any key counts. Paseo's own
+ * `paseo.*` keys (such as the app's tab state) say nothing, except a schedule's.
+ * Labels only: plugin metadata, such as a raised state, also lands on chats you started yourself.
+ */
+export function chatStartedByProgram(labels: Readonly<Record<string, unknown>>): boolean {
+  return Object.keys(labels).some((key) => SKIP_KEYS.has(key) || !key.startsWith("paseo."));
 }
 
 export interface PinCandidate {
@@ -43,9 +50,9 @@ export interface PinChat {
 /**
  * The workspaces to pin now. A workspace is decided once, when its first chat shows: pinned if it
  * was created after the switch turned on, within the window, not pinned already, not a
- * background workspace, not made by an agent, and its chats not started by an agent, a schedule
- * or another plugin. Every decided key goes into `seen`, so a
- * workspace unpinned later is never pinned again. One with no chat yet waits for it.
+ * background workspace, not made by an agent, and its chats not started by an agent, a schedule,
+ * a script or another plugin. Every decided key goes into `seen`, so a workspace unpinned later
+ * is never pinned again. One with no chat yet waits for it.
  */
 export function autoPinPicks(
   workspaces: readonly PinCandidate[],

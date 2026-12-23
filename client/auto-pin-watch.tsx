@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { PluginAgentSnapshot, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { usePaseo, type WorkspaceRef } from "@getpaseo/plugin/client";
-import { autoPinPicks, hasSkipMark, type PinCandidate, type PinChat } from "./auto-pin";
+import { autoPinPicks, chatStartedByProgram, workspaceMarkedSkip, type PinCandidate, type PinChat } from "./auto-pin";
 import { useAgents, useWorkspaces } from "./source";
 
 const after = (at: string | null, start: number) => !!at && Date.parse(at) >= start;
@@ -23,7 +23,7 @@ export function AutoPinWatch({ since }: { since: string }) {
             w.createdAt,
             !!w.pinnedAt,
             w.background,
-            hasSkipMark(w.labels),
+            workspaceMarkedSkip(w.labels),
             !!(w.parentAgent || w.parentWorkspace),
           ]),
       }),
@@ -38,7 +38,7 @@ export function AutoPinWatch({ since }: { since: string }) {
           JSON.stringify([
             agent.workspace.key,
             agent.background,
-            hasSkipMark(agent.labels),
+            chatStartedByProgram(agent.labels),
             !!(agent.parentAgent || agent.parentAgentId),
           ]),
       }),

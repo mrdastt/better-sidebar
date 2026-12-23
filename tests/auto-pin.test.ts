@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AUTO_PIN_WINDOW_MS, autoPinPicks, hasSkipMark, type PinCandidate, type PinChat } from "../client/auto-pin";
+import { AUTO_PIN_WINDOW_MS, autoPinPicks, chatStartedByProgram, workspaceMarkedSkip, type PinCandidate, type PinChat } from "../client/auto-pin";
 import { layoutSettings } from "../shared/preferences";
 
 const since = "2026-12-18T10:00:00.000Z";
@@ -63,7 +63,7 @@ describe("pin new chats automatically", () => {
   it("skips what agents and schedules start, and still pins what you start", () => {
     const picks = autoPinPicks(
       [workspace("worker", 4, { child: true }), workspace("subagent", 4), workspace("scheduled", 4), workspace("mine", 4)],
-      [chat("worker"), chat("subagent", { child: true }), chat("scheduled", { skip: hasSkipMark({ "paseo.schedule-id": "s1", "paseo.schedule-run": "r1" }) }), chat("mine")],
+      [chat("worker"), chat("subagent", { child: true }), chat("scheduled", { skip: chatStartedByProgram({ "paseo.schedule-id": "s1", "paseo.schedule-run": "r1" }) }), chat("mine")],
       since,
       now,
       new Set(),
@@ -80,8 +80,8 @@ describe("pin new chats automatically", () => {
     const helperChat = { "my-helpers.run": "r1", "better-sidebar.skip-pin": "true" };
     const assistantChat = { "my-assistants.name": "ada", "better-sidebar.skip-pin": "true" };
     const picks = autoPinPicks(
-      ["helper", "assistant", "labeled", "mine"].map((key) => workspace(key, 4, { skip: hasSkipMark(key === "labeled" ? ["better-sidebar.skip-pin"] : []) })),
-      [chat("helper", { skip: hasSkipMark(helperChat) }), chat("assistant", { skip: hasSkipMark(assistantChat) }), chat("labeled"), chat("mine", { skip: hasSkipMark({ topic: "frontend" }) })],
+      ["helper", "assistant", "labeled", "mine"].map((key) => workspace(key, 4, { skip: workspaceMarkedSkip(key === "labeled" ? ["better-sidebar.skip-pin"] : []) })),
+      [chat("helper", { skip: chatStartedByProgram(helperChat) }), chat("assistant", { skip: chatStartedByProgram(assistantChat) }), chat("labeled"), chat("mine", { skip: chatStartedByProgram({}) })],
       since,
       now,
       new Set(),
@@ -89,8 +89,32 @@ describe("pin new chats automatically", () => {
     assert.deepEqual(picks, ["mine"]);
   });
 
-  it("knows a schedule's marks from an ordinary label", () => {
-    assert.equal(hasSkipMark(["paseo.schedule-id"]), true);
-    assert.equal(hasSkipMark(["frontend"]), false);
+  it("skips a chat a script labels, and pins one with no labels or only Paseo's own", () => {
+    const labels: Record<string, Record<string, string>> = {
+      script: { job: "nightly" },
+      both: { "paseo.open-agent-tab.x": "true", job: "nightly" },
+      mine: {},
+      opened: { "paseo.open-agent-tab.x": "true" },
+    };
+    const keys = Object.keys(labels);
+    const picks = autoPinPicks(
+      keys.map((key) => workspace(key, 4)),
+      keys.map((key) => chat(key, { skip: chatStartedByProgram(labels[key]) })),
+      since,
+      now,
+      new Set(),
+    );
+    assert.deepEqual(picks, ["mine", "opened"]);
+  });
+
+  it("pins a workspace you labeled yourself, and skips one with a schedule's mark", () => {
+    const picks = autoPinPicks(
+      [workspace("labeled", 4, { skip: workspaceMarkedSkip(["frontend"]) }), workspace("scheduled", 4, { skip: workspaceMarkedSkip(["paseo.schedule-id"]) })],
+      [chat("labeled", { skip: chatStartedByProgram({}) }), chat("scheduled")],
+      since,
+      now,
+      new Set(),
+    );
+    assert.deepEqual(picks, ["labeled"]);
   });
 });

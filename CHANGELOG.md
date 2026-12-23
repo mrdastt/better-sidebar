@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4
+
+- Fixed: **Pin new chats automatically** also pinned chats started by a script, such as `paseo run --label job=nightly` on a timer. A chat that a program started with a label now stays unpinned. Labels you give a workspace change nothing.
+
 ## 0.9.3
 
 - Fixed: in the iOS and Android apps, the menus of chats, workspaces, projects and Spaces opened out of reach inside their row. They now open as a sheet from the bottom of the screen, and so do the dialogs behind them.

@@ -429,7 +429,7 @@ function PinnedSection({ preferences, theme, touch }: { preferences: Preferences
         />
         <SettingsSwitch
           label="Pin new chats automatically"
-          hint={`Pins each chat you start yourself from now on, once. Chats that agents, schedules and other plugins start stay unpinned.${source(values, "autoPinSince")}`}
+          hint={`Pins each chat you start yourself from now on, once. Chats that agents, schedules, scripts and other plugins start stay unpinned.${source(values, "autoPinSince")}`}
           value={!!values.autoPinSince}
           onValueChange={(on) => update({ autoPinSince: on ? new Date().toISOString() : null })}
         />

@@ -57,7 +57,7 @@ Paseo's labels show on every row. With Labels on, each one can have its own styl
 
 ### Pin new chats automatically
 
-With this on, each chat you start is pinned once. Chats started by agents and schedules are left alone, and a chat you unpin stays unpinned. It is off by default.
+With this on, each chat you start is pinned once. Chats started by agents, schedules, scripts and other plugins are left alone, and a chat you unpin stays unpinned. A chat counts as started by a script when it was given a label at the start, as in `paseo run --label job=nightly`. Labels you give a workspace don't matter here. It is off by default.
 
 <img src="assets/pin.gif" width="640" alt="A new chat is started and appears under Pinned by itself">
 
@@ -114,7 +114,7 @@ Other plugins can show their state in the sidebar through Paseo metadata and lab
 | `better-sidebar.stateAt` | Chat metadata, optional | ISO time of the last write | Without a new write, the state stops counting after 5 minutes |
 | `better-sidebar.skip-pin` | Chat or workspace label | Any | Automatic pinning leaves the chat alone |
 
-Set a metadata key to `null` to clear it. If you set `better-sidebar.stateAt`, write both keys again every minute while the work goes on. Set the label when you create the chat: automatic pinning decides once, when the first chat of a new workspace shows.
+Set a metadata key to `null` to clear it. If you set `better-sidebar.stateAt`, write both keys again every minute while the work goes on. Automatic pinning already skips a chat that has any label of its own, other than Paseo's `paseo.*` keys. Use `better-sidebar.skip-pin` for a chat that has no other label. Set it when you create the chat: automatic pinning decides once, when the first chat of a new workspace shows.
 
 ## Privacy
 
