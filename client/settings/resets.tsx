@@ -11,9 +11,9 @@ type Theme = PluginSurfaceProps["theme"];
 
 const AREAS: { area: ResetArea; label: string; hint: string }[] = [
   { area: "order", label: "Order", hint: "Hand order, sorts, Pinned's grouping and machine order." },
-  { area: "colors", label: "Colours and icons", hint: "Machine, project, group, Space and label colours, and every icon." },
-  { area: "labels", label: "Labels", hint: "The label style and each label's own colour, style and icon." },
-  { area: "look", label: "Look", hint: "Size, one-line rows, colours, status, headings and Pinned's look." },
+  { area: "colors", label: "Colors and icons", hint: "Machine, project, group, Space and label colors, and every icon." },
+  { area: "labels", label: "Labels", hint: "The label style and each label's own color, style and icon." },
+  { area: "look", label: "Look", hint: "Size, one-line rows, colors, status, headings and Pinned's look." },
 ];
 
 /** One reset per area, and Reset all behind a confirmation. Groups, Spaces and views stay. */
@@ -36,7 +36,7 @@ export function ResetSection({ preferences, theme }: { preferences: Preferences;
           <View style={{ padding: space.s3, gap: space.s2 }}>
             <Text style={[font("label"), { color: theme.colors.foreground }]}>Reset all four?</Text>
             <Text style={[font("meta"), { color: theme.colors.foregroundMuted }]}>
-              Order, colours and icons, labels and look go back to their defaults. Groups, Spaces and
+              Order, colors and icons, labels and look go back to their defaults. Groups, Spaces and
               views stay. This cannot be undone.
             </Text>
             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.s2 }}>

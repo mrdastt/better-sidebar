@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- American spelling in every text, such as Color and Unlabeled. The preset Organised is now shown as **Organized**; your layout and settings stay as they are.
+- New pictures and a clearer overview.
+
 ## 0.9.0
 
 - **Move to space**, in the menus of chats, workspaces, projects, groups and several selected rows. Spaces now hold single chats and workspaces too.
@@ -14,13 +19,13 @@
 First public release.
 
 - Views: Default, Machine, Status and Flat, with an optional Tree of chats under each workspace.
-- Four presets (Paseo, Organised, Dense, Triage) with a live preview. Each keeps your changes.
+- Four presets (Paseo, Organized, Dense, Triage) with a live preview. Each keeps your changes.
 - Groups for projects, workspaces and chats, and Spaces with a bar at the bottom of the sidebar.
 - Drag order for every list with mouse, touch or keyboard, or sort by newest or recent.
-- Label styles, colours, rules and automatic labels on top of Paseo's own labels.
+- Label styles, colors, rules and automatic labels on top of Paseo's own labels.
 - Pin new chats automatically (off by default).
 - Inbox strip, status chips, Older fold, sticky headers and hover cards.
-- Seven colour sets, custom colours, icons and a Size slider from 80% to 130%.
+- Seven color sets, custom colors, icons and a Size slider from 80% to 130%.
 - `sidebar_*` agent tools with a switch per action.
 - A device can keep its own order or its own look.
 - Metadata keys that let other plugins show a status line or raise a row.

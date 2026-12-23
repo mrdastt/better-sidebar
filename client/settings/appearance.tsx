@@ -154,7 +154,7 @@ export function MoreLook({ preferences, theme, touch }: { preferences: Preferenc
       <SettingsFold theme={theme} title="More look" summary={summary}>
         <SettingsRow
           label="Machine heading"
-          hint={unavailable.headings ?? "A small label, or a badge in the machine's colour."}
+          hint={unavailable.headings ?? "A small label, or a badge in the machine's color."}
         >
           <Segmented
             theme={theme}

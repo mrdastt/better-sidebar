@@ -297,7 +297,7 @@ function ColorPanel({
       {custom ? option(value) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}: custom colour`}
+        accessibilityLabel={`${label}: custom color`}
         accessibilityState={{ expanded: draft !== null }}
         onPress={() => setDraft(draft === null ? (custom ? value : "") : null)}
         style={{ width: size + 8, height: size + 8, alignItems: "center", justifyContent: "center" }}
@@ -318,7 +318,7 @@ function ColorPanel({
             }}
           />
           <TextInput
-            accessibilityLabel={`${label}: custom colour, #rrggbb`}
+            accessibilityLabel={`${label}: custom color, #rrggbb`}
             value={draft}
             onChangeText={setDraft}
             onSubmitEditing={() => hex && (onChange(hex), setDraft(null))}

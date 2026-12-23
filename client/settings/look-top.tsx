@@ -57,10 +57,10 @@ export function PresetCards({
   const pick = (preset: Preset) =>
     preferences.update((values) => ({ appearance: { ...values.appearance, preset } }));
   return (
-    <SettingsSection title="Colours">
+    <SettingsSection title="Colors">
       <View
         accessibilityRole="radiogroup"
-        accessibilityLabel="Colours"
+        accessibilityLabel="Colors"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", gap: cardGrid.gap, opacity: width > 0 ? 1 : 0 }}
       >

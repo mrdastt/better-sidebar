@@ -154,7 +154,7 @@ export function SelectBar() {
               title: `Add a label to ${count(refs.length)}`,
               action: "Add",
               placeholder: "Label",
-              onSubmit: (name) => void done(each((handle) => handle.setLabel(name, { assigned: true })), `Labelled ${count(refs.length)}`),
+              onSubmit: (name) => void done(each((handle) => handle.setLabel(name, { assigned: true })), `Labeled ${count(refs.length)}`),
             }),
           )}
           {preferences.values.features.groups ? button("Add to group", groupMenu.toggle) : null}

@@ -163,7 +163,7 @@ export function LabelLooks({ preferences, theme }: { preferences: Preferences; t
                     palette={palette}
                   />
                   <Choices
-                    label="Colour"
+                    label="Color"
                     value={values.labelColors[label.key] ?? "auto"}
                     options={[
                       { value: "auto", label: "None" },

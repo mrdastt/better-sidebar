@@ -50,7 +50,7 @@ export function LabelsSettings({ theme, layout }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsSwitch
             label="Label tools"
-            hint="Styles, colours, rules and automatic labels. Paseo's own labels show either way."
+            hint="Styles, colors, rules and automatic labels. Paseo's own labels show either way."
             value={values.features.labels}
             onValueChange={(on) =>
               update((current) => ({ features: { ...current.features, labels: on } }))

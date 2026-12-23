@@ -50,7 +50,7 @@ export function ColorPage({
   const custom = isCustomColor(current);
   return (
     <MenuCard>
-      <MenuBack title="Colour" onPress={back} />
+      <MenuBack title="Color" onPress={back} />
       <MenuItem
         label={autoLabel}
         checked={current === "auto"}
@@ -59,7 +59,7 @@ export function ColorPage({
       />
       <View
         accessibilityRole="radiogroup"
-        accessibilityLabel="Colours"
+        accessibilityLabel="Colors"
         style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s1, padding: space.s2 }}
       >
         {choices.map((choice) => {
@@ -96,7 +96,7 @@ export function ColorPage({
         onPress={() => {
           close();
           ask({
-            title: "Custom colour",
+            title: "Custom color",
             placeholder: "#rrggbb",
             action: "Set",
             initial: custom ? current : "",

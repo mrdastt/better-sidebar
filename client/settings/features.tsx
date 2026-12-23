@@ -130,7 +130,7 @@ const RULES_OF_THUMB = [
   "Groups hold projects, workspaces or chats.",
   "A Space holds groups, projects, workspaces or chats; each is in one Space at most.",
   "Labels and pins belong to workspaces.",
-  "Colours and icons belong to machines, projects and groups.",
+  "Colors and icons belong to machines, projects and groups.",
   "Drag order works at every level.",
 ];
 

@@ -259,7 +259,7 @@ export function DisplayMenu({
               label="Labels"
               value={filterValue(values.labelFilter, (key) =>
                 key === ""
-                  ? "Unlabelled"
+                  ? "Unlabeled"
                   : (data.labels.find((label) => label.key === key)?.title ?? key),
               )}
               submenu
@@ -367,7 +367,7 @@ export function DisplayMenu({
             />
           ))}
           <MenuItem
-            label="Unlabelled"
+            label="Unlabeled"
             checked={values.labelFilter.includes("")}
             leading={<HollowDot />}
             onPress={() => toggleIn("labelFilter", "")}
@@ -466,7 +466,7 @@ export function ProjectFilterItem({
   );
 }
 
-/** The "Unlabelled" marker: a hollow circle. */
+/** The "Unlabeled" marker: a hollow circle. */
 function HollowDot() {
   const { theme } = useSidebar();
   return (

@@ -13,7 +13,7 @@ interface PresetInfo {
 
 export const PRESET_INFO: Record<LayoutPreset, PresetInfo> = {
   paseo: { name: "Paseo", description: "Looks and behaves like Paseo's own sidebar" },
-  organised: { name: "Organised", description: "Machines, your groups and chats under their workspace" },
+  organised: { name: "Organized", description: "Machines, your groups and chats under their workspace" },
   dense: { name: "Dense", description: "One line per row, smaller, for many workspaces" },
   triage: { name: "Triage", description: "What needs you first, sorted by status" },
 };

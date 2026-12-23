@@ -1,4 +1,4 @@
-BetterSidebar replaces Paseo's workspace list with one you arrange with Spaces, groups and drag order. It starts out looking like Paseo's own sidebar, and each feature is a switch.
+BetterSidebar replaces Paseo's workspace list with one you arrange yourself: a Space for each kind of work, groups for your projects, labels in your own colors, and everything in the order you drag it. It starts out looking like Paseo's own sidebar, and each feature is a switch.
 
 ## Setup
 
@@ -8,14 +8,14 @@ Install it on **one machine only**, the one that is online most. Every computer,
 
 ## What it does
 
+- **Spaces** show one set of work at a time. Move a chat, workspace, project or group into one from its menu, and switch between them from a bar at the bottom of the sidebar.
 - **Groups** are folders of your own for projects, workspaces and single chats, from any machine.
-- **Spaces** hold groups, projects, single workspaces and single chats. Move something in from its menu, and a bar at the bottom of the sidebar switches between them.
 - **Order.** Drag projects, workspaces, chats, groups and machines, or sort a list by newest or recent activity. On touch, hold and then move; with the keyboard, press Alt+Enter.
-- **Labels.** Paseo's labels show on every row. You can give them a style and a colour, and add rules or automatic labels that the plugin applies for you.
-- **Pin new chats automatically** pins each chat you start yourself. It is off by default.
+- **Labels.** Paseo's labels show on every row. Give each one a style, a color and an icon, and let rules or automatic labels add them for you.
 - **Views and presets.** List by project, machine, status or in one flat list. Four presets set the view, features and look together, with a live preview in the settings.
+- **Pin new chats automatically** pins each chat you start yourself. It is off by default.
 - **Tree, Inbox strip, status chips and Older fold** show chats under their workspace, what needs you, counts by status, and idle work folded away.
-- **Agent tools.** Agents get `sidebar_*` tools to read and arrange the sidebar, label and pin workspaces. Each action has a switch under Device; renaming, reordering, moving and deleting are off by default.
+- **Agent tools.** Agents get `sidebar_*` tools to read and arrange the sidebar, and to label and pin workspaces. Each action has a switch under Device; renaming, reordering, moving and deleting are off by default.
 
 ## Data access
 

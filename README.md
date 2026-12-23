@@ -2,14 +2,16 @@
 
 A sidebar for [Paseo](https://paseo.sh) with Spaces, groups and drag order: switch between sets of projects, file them in folders of your own, and put everything in the order you want.
 
-<img src="assets/sidebar.png" width="360" alt="The sidebar in a dark theme: a pinned workspace, the groups Shop and Apps with their projects, labels on the rows, and the Spaces bar at the bottom">
+<a href="https://cdn.jsdelivr.net/gh/mrdastt/better-sidebar@f4452dba9a9545d16245399ec42e10d8ec95f542/better-sidebar.mp4"><img src="assets/cover.png" width="720" alt="The sidebar with a group of projects, workspaces with colored labels, and the Spaces bar under them"></a>
+
+[Watch the 30-second video](https://cdn.jsdelivr.net/gh/mrdastt/better-sidebar@f4452dba9a9545d16245399ec42e10d8ec95f542/better-sidebar.mp4)
 
 ## Get started
 
 1. Pick **one machine**, the one that is online most, and install it there:
 
    ```bash
-   paseo plugin add git:mrdastt/better-sidebar
+   paseo plugin add mrdastt/better-sidebar
    ```
 
 2. Open Settings > Sidebar > Sidebar view and choose **BetterSidebar**.
@@ -29,7 +31,7 @@ To go back, choose the default view in the same setting; your arrangement is kep
 
 Groups are folders of your own. They hold projects, workspaces and single chats, from any machine. Make one from a row's menu, then drag more into it.
 
-<img src="assets/groups.gif" width="640" alt="A new group is made from a project's menu, and a second project is dragged into it">
+<img src="assets/groups.png" width="720" alt="A project is dragged onto the group Shop to file it there">
 
 ### Spaces
 
@@ -39,7 +41,7 @@ Each thing is in one Space at a time. A chat or workspace can have a different S
 
 A bar at the bottom shows your Spaces and a + for the next one. Click one to switch. Right-click it, or long-press on touch, to rename it or change its icon and color.
 
-<img src="assets/spaces.gif" width="640" alt="A workspace is moved to a new Space from its right-click menu, and the Space then shows only that workspace">
+<img src="assets/spaces.png" width="720" alt="Two Spaces side by side, Product and Writing, each with its own projects and its icon lit in the bar at the bottom">
 
 ### Drag to reorder
 
@@ -51,7 +53,7 @@ Drag projects, workspaces, chats, groups and machines. On touch, hold and then m
 
 Paseo's labels show on every row. With Labels on, each one can have its own style, color and icon. Rules can add labels by title or project, and automatic labels can show a chat's status or model.
 
-<img src="assets/labels.gif" width="640" alt="A label is added to a workspace from its menu and shows on the row">
+<img src="assets/labels.png" width="720" alt="The colors a label can have, in a workspace's menu, beside the rules that add labels by title or project">
 
 ### Pin new chats automatically
 
@@ -61,11 +63,11 @@ With this on, each chat you start is pinned once. Chats started by agents and sc
 
 ### Views and presets
 
-List your work by project, machine, status or in one flat list. The Paseo, Organised, Dense and Triage presets set the view, features and look together. Each one keeps your changes.
+List your work by project, machine, status or in one flat list. The Paseo, Organized, Dense and Triage presets set the view, features and look together. Each one keeps your changes.
 
-<img src="assets/presets.gif" width="720" alt="Choosing presets in the settings changes the live preview beside them">
+<img src="assets/presets.png" width="720" alt="The Paseo, Organized, Dense and Triage presets in the settings, with a live preview beside them">
 
-<img src="assets/status-view.png" width="360" alt="The Status view in a light theme, with workspaces grouped by what needs you, what is running and what is done">
+<img src="assets/views.png" width="720" alt="The Status view in a light theme: what needs input first, then what is ready to review and what is working">
 
 ### Row menu
 
@@ -75,7 +77,7 @@ Right-click any row or heading, or use its menu button, for Paseo's own actions 
 
 ### Phone
 
-<img src="assets/phone.png" width="300" alt="The sidebar on a phone">
+<img src="assets/phone.png" width="720" alt="The same groups and order in the sidebar on a computer and on a phone">
 
 ### And more
 
@@ -88,8 +90,6 @@ Right-click any row or heading, or use its menu button, for Paseo's own actions 
 ## Settings
 
 Settings > Plugins > BetterSidebar has four pages, with a live preview beside the first two.
-
-<img src="assets/settings.png" width="720" alt="The Sidebar settings page with presets, layout switches and a live preview">
 
 | Page | What is on it |
 |---|---|

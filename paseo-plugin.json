@@ -15,13 +15,13 @@
     ]
   ],
   "media": [
-    "assets/sidebar.png",
-    "assets/spaces.gif",
-    "assets/groups.gif",
-    "assets/presets.gif",
-    "assets/labels.gif",
-    "assets/status-view.png",
-    "assets/settings.png",
+    "assets/cover.png",
+    "https://cdn.jsdelivr.net/gh/mrdastt/better-sidebar@f4452dba9a9545d16245399ec42e10d8ec95f542/better-sidebar.mp4",
+    "assets/spaces.png",
+    "assets/groups.png",
+    "assets/labels.png",
+    "assets/views.png",
+    "assets/presets.png",
     "assets/phone.png"
   ]
 }

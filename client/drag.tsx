@@ -158,7 +158,7 @@ const ACCESSIBILITY = {
     onDragStart: () => "Picked up.",
     onDragOver: () => undefined,
     onDragEnd: ({ over }: { over: unknown }) => (over ? "Dropped." : "Dropped where it was."),
-    onDragCancel: () => "Cancelled.",
+    onDragCancel: () => "Canceled.",
   },
   screenReaderInstructions: {
     draggable:
