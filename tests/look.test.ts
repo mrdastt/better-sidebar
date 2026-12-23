@@ -5,8 +5,8 @@ import { ICON_CHOICES, parseIcon } from "../shared/icons";
 import { DEFAULT_LAYOUT, layoutSettings, type Group, type Space } from "../shared/preferences";
 import { resetAll, resetPatch } from "../shared/reset";
 import { pinnedInSpace, pruneChats } from "../client/groups";
-import { chatState, raisedState, strongerRaised, statusInset, statusLine, statusStep, workspaceState } from "../client/model";
-import { RAISED_KEY, STATUS_KEY } from "../shared/plugin-keys";
+import { chatState, raisedState, raisedUntil, strongerRaised, statusInset, statusLine, statusStep, workspaceState } from "../client/model";
+import { RAISED_AT_KEY, RAISED_FRESH_MS, RAISED_KEY, STATUS_KEYS } from "../shared/plugin-keys";
 import { metricsFor } from "../client/ui/metrics";
 
 const parse = (value: unknown) => layoutSettings.schema.parse(value);
@@ -243,7 +243,21 @@ describe("workspace status with raised states", () => {
     assert.equal(raisedState({ [RAISED_KEY]: "stopped" }), null);
     assert.equal(raisedState(undefined), null);
   });
+  it("stops counting a mark whose writer stopped renewing it, and keeps one without a time", () => {
+    const at = "2026-12-18T10:00:00.000Z";
+    const written = Date.parse(at);
+    const mark = { [RAISED_KEY]: "needs-you", [RAISED_AT_KEY]: at };
+    assert.equal(raisedState(mark, written + RAISED_FRESH_MS), "needs-you");
+    assert.equal(raisedState(mark, written + RAISED_FRESH_MS + 1), null);
+    assert.equal(raisedUntil(mark), written + RAISED_FRESH_MS);
+    for (const time of [undefined, null, 5, "soon"]) {
+      assert.equal(raisedState({ ...mark, [RAISED_AT_KEY]: time }, written * 2), "needs-you");
+      assert.equal(raisedUntil({ [RAISED_AT_KEY]: time }), null);
+    }
+  });
 });
+
+const [STATUS_KEY, OTHER_STATUS_KEY] = STATUS_KEYS;
 
 describe("status line on a row", () => {
   it("reads what a plugin wrote, with the step while the chat works", () => {
@@ -252,6 +266,12 @@ describe("status line on a row", () => {
     assert.equal(statusStep(status!), "3/5");
     const done = statusLine({ [STATUS_KEY]: { text: "Login fixed", step: 5, of: 5, state: "done", updatedAt: "x" } });
     assert.equal(statusStep(done!), "");
+  });
+  it("reads both documented keys, the sidebar's own first", () => {
+    const line = (text: string) => ({ text, state: "working" });
+    assert.equal(statusLine({ "plaza.status": line("Theirs") })?.text, "Theirs");
+    assert.equal(statusLine({ [STATUS_KEY]: line("Ours"), [OTHER_STATUS_KEY]: line("Theirs") })?.text, "Ours");
+    assert.equal(statusLine({ [STATUS_KEY]: null, [OTHER_STATUS_KEY]: line("Theirs") })?.text, "Theirs");
   });
   it("shows nothing for no status or one it can't read", () => {
     assert.equal(statusLine(undefined), null);

@@ -71,6 +71,8 @@ export interface LiveState {
   waiting: ReadonlySet<string>;
   /** The strongest raised state of each workspace's chats, by `raisedKey`. */
   raised: ReadonlyMap<string, RaisedState>;
+  /** Counts the raised states that went stale; a row that reads one follows it. */
+  raisedExpired: number;
 }
 
 export class LiveStore {

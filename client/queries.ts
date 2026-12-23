@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { useSubscription, type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
 import type { SidebarPreferences } from "../shared/preferences";
@@ -9,6 +9,7 @@ import {
   chatState,
   raisedKey,
   raisedState,
+  raisedUntil,
   strongerRaised,
   compareNames,
   comparePinned,
@@ -63,6 +64,8 @@ export interface SidebarData {
   waiting: ReadonlySet<string>;
   /** The strongest raised state of each workspace's chats, by `raisedKey`; raises its status. */
   raised: ReadonlyMap<string, RaisedState>;
+  /** Counts the times a raised state went stale, so rows that show one read it again. */
+  raisedExpired: number;
   /** Each host's best rank by last activity, for sorting machines by Recent. */
   hostRecency: ReadonlyMap<string, number>;
   /** Every label in use, for the label filter. */
@@ -84,20 +87,36 @@ const NONE_RAISED: ReadonlyMap<string, RaisedState> = new Map();
 /**
  * The strongest raised state (`RAISED_KEY` in a chat's metadata) of each workspace's chats, by
  * workspace ref key. The same map while the marks are the same, so the queries that read it
- * re-run only when a mark changes.
+ * re-run only when a mark changes. A mark nobody renews changes nothing in Paseo when it goes
+ * stale, so a timer reads the marks again then; `expired` counts those.
  */
-function useRaisedStates(): ReadonlyMap<string, RaisedState> {
+function useRaisedStates(): { raised: ReadonlyMap<string, RaisedState>; expired: number } {
+  const [expired, setExpired] = useState(0);
   const groups = useAgents(
     useMemo(
       () => ({
         where: (agent: PluginAgentSnapshot) => !agent.background && raisedState(agent.metadata) !== null,
-        groupBy: (agent: PluginAgentSnapshot) => `${raisedState(agent.metadata)} ${raisedKey(agent.workspace)}`,
+        groupBy: (agent: PluginAgentSnapshot) =>
+          `${raisedUntil(agent.metadata) ?? ""} ${raisedState(agent.metadata)} ${raisedKey(agent.workspace)}`,
       }),
-      [],
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- read the marks again once one is stale
+      [expired],
     ),
   );
-  const signature = groups.map((group) => group.key).sort().join("\n");
-  return useMemo(() => {
+  const marked = groups.map((group) => {
+    const space = group.key.indexOf(" ");
+    return { until: Number(group.key.slice(0, space)) || Infinity, mark: group.key.slice(space + 1) };
+  });
+  const next = Math.min(...marked.map((entry) => entry.until));
+  useEffect(() => {
+    if (next === Infinity) return;
+    // At most an hour: setTimeout fires at once past 24 days, and a writer's clock can be wrong.
+    const wait = Math.min(Math.max(0, next - Date.now()) + 1000, 3_600_000);
+    const timer = setTimeout(() => setExpired((count) => count + 1), wait);
+    return () => clearTimeout(timer);
+  }, [next, expired]);
+  const signature = [...new Set(marked.map((entry) => entry.mark))].sort().join("\n");
+  const raised = useMemo(() => {
     if (!signature) return NONE_RAISED;
     const marks = new Map<string, RaisedState>();
     for (const line of signature.split("\n")) {
@@ -108,6 +127,7 @@ function useRaisedStates(): ReadonlyMap<string, RaisedState> {
     }
     return marks;
   }, [signature]);
+  return { raised, expired };
 }
 
 /** Ids of the chats on this host waiting for a permission answer, from the plugin server. */
@@ -137,7 +157,7 @@ export function useSidebarData(
     (workspace: Workspace) => directory.viewKey(workspace.hostId, workspace.projectId),
     [directory],
   );
-  const raised = useRaisedStates();
+  const { raised, expired: raisedExpired } = useRaisedStates();
   const raisedOf = useCallback((workspace: Workspace) => raised.get(raisedKey(workspace)) ?? null, [raised]);
   const visible = useCallback(
     (workspace: Workspace) => isVisible(workspace, filters, viewKeyOf(workspace), raisedOf(workspace)),
@@ -172,7 +192,8 @@ export function useSidebarData(
         where: (agent: PluginAgentSnapshot) => !agent.background,
         groupBy: (agent: PluginAgentSnapshot) => chatState(agent, waiting.has(agent.id)).indicator,
       }),
-      [waiting],
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a stale raised state changes the status
+      [waiting, raisedExpired],
     ),
   );
   const chatsByWorkspaceGroups = useAgents(
@@ -358,6 +379,7 @@ export function useSidebarData(
       parentOf,
       waiting,
       raised,
+      raisedExpired,
       hostRecency,
       chatsByWorkspace,
       chats,
@@ -393,6 +415,7 @@ export function useSidebarData(
   }, [
     waiting,
     raised,
+    raisedExpired,
     childGroups,
     knownGroups,
     counted,

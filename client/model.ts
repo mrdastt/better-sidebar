@@ -1,4 +1,4 @@
-import { RAISED_KEY, STATUS_KEY } from "../shared/plugin-keys";
+import { RAISED_AT_KEY, RAISED_FRESH_MS, RAISED_KEY, STATUS_KEYS } from "../shared/plugin-keys";
 import { menu } from "./ui/tokens";
 import type {
   PluginWorkspaceSnapshot,
@@ -84,10 +84,19 @@ interface ChatStatusFacts {
  */
 export type RaisedState = "needs-you" | "working";
 
-/** The chat's raised state; a missing or unknown value is none. */
-export function raisedState(metadata: Readonly<Record<string, unknown>> | undefined): RaisedState | null {
+/** When the chat's raised state stops counting unless it is written again; null without a readable time. */
+export function raisedUntil(metadata: Readonly<Record<string, unknown>> | undefined): number | null {
+  const at = metadata?.[RAISED_AT_KEY];
+  const time = typeof at === "string" ? Date.parse(at) : NaN;
+  return Number.isNaN(time) ? null : time + RAISED_FRESH_MS;
+}
+
+/** The chat's raised state; a missing, unknown or left-behind value is none. */
+export function raisedState(metadata: Readonly<Record<string, unknown>> | undefined, now = Date.now()): RaisedState | null {
   const value = metadata?.[RAISED_KEY];
-  return value === "needs-you" || value === "working" ? value : null;
+  if (value !== "needs-you" && value !== "working") return null;
+  const until = raisedUntil(metadata);
+  return until !== null && now > until ? null : value;
 }
 
 /** What a chat in a workspace says it is doing, written by a plugin. */
@@ -100,9 +109,18 @@ export interface StatusLine {
 
 const STATUS_STATES = new Set(["working", "done", "stopped"]);
 
-/** The workspace's status line; a missing or malformed value is none. */
+/** The workspace's status line: the first of `STATUS_KEYS` with one. */
 export function statusLine(metadata: Readonly<Record<string, unknown>> | undefined): StatusLine | null {
-  const value = metadata?.[STATUS_KEY] as Partial<Record<string, unknown>> | null | undefined;
+  for (const key of STATUS_KEYS) {
+    const status = readStatus(metadata?.[key]);
+    if (status) return status;
+  }
+  return null;
+}
+
+/** One written status; a missing or malformed value is none. */
+function readStatus(written: unknown): StatusLine | null {
+  const value = written as Partial<Record<string, unknown>> | null | undefined;
   if (!value || typeof value !== "object" || typeof value.text !== "string" || !value.text.trim()) return null;
   if (!STATUS_STATES.has(value.state as string)) return null;
   const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n > 0 ? n : null);

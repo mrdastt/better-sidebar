@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2
+
+- Rows now also show the status that a plugin writes to `plaza.status`. The sidebar's own `better-sidebar.status` comes first.
+- New key `better-sidebar.stateAt`: a plugin can say when it wrote `better-sidebar.state`. A state older than 5 minutes no longer counts, so a plugin that stops halfway cannot leave a row on Running or Needs you.
+
 ## 0.9.1
 
 - American spelling in every text, such as Color and Unlabeled. The preset Organised is now shown as **Organized**; your layout and settings stay as they are.

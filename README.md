@@ -109,10 +109,12 @@ Other plugins can show their state in the sidebar through Paseo metadata and lab
 | Key | Where | Value | Effect |
 |---|---|---|---|
 | `better-sidebar.status` | Workspace metadata | `{ text, state, step?, of? }`, with `state` one of `"working"`, `"done"`, `"stopped"` | A status line under the row, such as "Running tests 3/5" |
+| `plaza.status` | Workspace metadata | The same shape | The same line, when `better-sidebar.status` has none |
 | `better-sidebar.state` | Chat metadata | `"working"` or `"needs-you"` | The row shows Running or Needs you |
+| `better-sidebar.stateAt` | Chat metadata, optional | ISO time of the last write | Without a new write, the state stops counting after 5 minutes |
 | `better-sidebar.skip-pin` | Chat or workspace label | Any | Automatic pinning leaves the chat alone |
 
-Set a metadata key to `null` to clear it.
+Set a metadata key to `null` to clear it. If you set `better-sidebar.stateAt`, write both keys again every minute while the work goes on. Set the label when you create the chat: automatic pinning decides once, when the first chat of a new workspace shows.
 
 ## Privacy
 

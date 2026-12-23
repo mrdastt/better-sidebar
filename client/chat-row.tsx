@@ -74,6 +74,7 @@ function Row({
   const menu = useMenu(`${inbox}chat:${chat.key}`);
   const [pressed, setPressed] = useState(false);
   const waiting = useLive((live) => live.waiting.has(agent.id));
+  useLive((live) => live.raisedExpired);
   const state = chatState(agent, waiting);
   const title = agent.title?.trim() || capitalize(agent.provider);
   const selected = useLive((state) => state.activeAgent === chat.key);

@@ -590,7 +590,7 @@ const sameChats = (a: readonly ChatItem[] | undefined, b: readonly ChatItem[]) =
  */
 function useLiveState(
   view: PluginSidebarViewProps,
-  data: Pick<SidebarData, "chats" | "chatsByWorkspace" | "parentOf" | "waiting" | "raised">,
+  data: Pick<SidebarData, "chats" | "chatsByWorkspace" | "parentOf" | "waiting" | "raised" | "raisedExpired">,
 ): LiveState {
   const last = useRef<LiveState | null>(null);
   const activeWorkspace = view.active.workspace?.key ?? null;
@@ -624,6 +624,7 @@ function useLiveState(
       liveChats: liveSame && before ? before.liveChats : liveChats,
       waiting: data.waiting,
       raised: data.raised,
+      raisedExpired: data.raisedExpired,
     };
     const unchanged =
       before &&
@@ -632,6 +633,7 @@ function useLiveState(
       state.liveChats === before.liveChats &&
       state.waiting === before.waiting &&
       state.raised === before.raised &&
+      state.raisedExpired === before.raisedExpired &&
       activeWorkspace === before.activeWorkspace &&
       activeAgent === before.activeAgent &&
       activeHost === before.activeHost;
@@ -642,6 +644,7 @@ function useLiveState(
     data.parentOf,
     data.waiting,
     data.raised,
+    data.raisedExpired,
     activeWorkspace,
     activeAgent,
     activeHost,

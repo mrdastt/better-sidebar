@@ -75,6 +75,20 @@ describe("pin new chats automatically", () => {
     assert.deepEqual(autoPinPicks([workspace("a", 4)], [chat("a", { background: true })], since, now, new Set()), []);
   });
 
+  it("skips a chat or workspace another plugin labels better-sidebar.skip-pin, and pins one you made by hand", () => {
+    // Chats as two other plugins start them: labels of their own, and the documented one.
+    const helperChat = { "my-helpers.run": "r1", "better-sidebar.skip-pin": "true" };
+    const assistantChat = { "my-assistants.name": "ada", "better-sidebar.skip-pin": "true" };
+    const picks = autoPinPicks(
+      ["helper", "assistant", "labeled", "mine"].map((key) => workspace(key, 4, { skip: hasSkipMark(key === "labeled" ? ["better-sidebar.skip-pin"] : []) })),
+      [chat("helper", { skip: hasSkipMark(helperChat) }), chat("assistant", { skip: hasSkipMark(assistantChat) }), chat("labeled"), chat("mine", { skip: hasSkipMark({ topic: "frontend" }) })],
+      since,
+      now,
+      new Set(),
+    );
+    assert.deepEqual(picks, ["mine"]);
+  });
+
   it("knows a schedule's marks from an ordinary label", () => {
     assert.equal(hasSkipMark(["paseo.schedule-id"]), true);
     assert.equal(hasSkipMark(["frontend"]), false);

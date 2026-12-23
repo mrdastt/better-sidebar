@@ -3,27 +3,23 @@
  * tested apart from the hook that feeds them (client/auto-pin-watch.tsx).
  */
 
-import { isPluginSkipMark } from "../shared/plugin-keys";
+import { SKIP_PIN_LABEL } from "../shared/plugin-keys";
 
 /** A workspace is new for this long after it was created; later it is left alone. */
 export const AUTO_PIN_WINDOW_MS = 2 * 60_000;
 
 /**
- * Marks of chats you did not start: Paseo's schedule runs, and chats another plugin runs
- * (shared/plugin-keys.ts).
+ * Marks of chats you did not start: Paseo's schedule runs, and chats another plugin runs and
+ * labels so (shared/plugin-keys.ts).
  */
-const SKIP_KEYS = new Set(["paseo.schedule-id", "paseo.schedule-run"]);
-
-export function isSkipMark(key: string): boolean {
-  return SKIP_KEYS.has(key) || isPluginSkipMark(key);
-}
+const SKIP_KEYS = new Set(["paseo.schedule-id", "paseo.schedule-run", SKIP_PIN_LABEL]);
 
 /**
  * Whether labels (a workspace's label names, or a chat's label map) carry a skip mark. Labels
  * only: plugin metadata, such as a raised state, also lands on chats you started yourself.
  */
 export function hasSkipMark(labels: readonly string[] | Readonly<Record<string, unknown>>): boolean {
-  return (Array.isArray(labels) ? labels : Object.keys(labels)).some(isSkipMark);
+  return (Array.isArray(labels) ? labels : Object.keys(labels)).some((key) => SKIP_KEYS.has(key));
 }
 
 export interface PinCandidate {

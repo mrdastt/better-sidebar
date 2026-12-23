@@ -437,7 +437,7 @@ function Row({
 
 /**
  * What a chat in the workspace is doing, when a plugin wrote it into the workspace's metadata
- * (`STATUS_KEY`): a dot while it works, a check once done, a pause
+ * (`STATUS_KEYS`): a dot while it works, a check once done, a pause
  * mark when it stopped; the step as "3/5". Nothing when there is no status.
  */
 function WorkspaceStatusLine({ workspace, inset }: { workspace: Workspace; inset: number }) {
