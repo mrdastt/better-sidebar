@@ -332,12 +332,12 @@ const sameRef = (a: WorkspaceRef | null, b: WorkspaceRef | null) => a?.key === b
 /** A waiting workspace's project tile; the amber mark until its project is known. */
 function WorkspaceTile({ reference }: { reference: WorkspaceRef }) {
   const { directory, metrics } = useSidebar();
-  const projectId = useWorkspace(reference, (workspace) => workspace.projectId);
+  const viewKey = useWorkspace(reference, (workspace) => directory.viewKey(workspace.hostId, workspace.projectId));
   const name = useWorkspace(reference, (workspace) => workspace.projectDisplayName);
-  if (!projectId) return <IndicatorGlyph indicator="needs_input" small />;
+  if (!viewKey) return <IndicatorGlyph indicator="needs_input" small />;
   return (
     <ProjectTile
-      viewKey={directory.viewKey(reference.hostId, projectId)}
+      viewKey={viewKey}
       name={name ?? ""}
       size={tileSize(metrics)}
     />

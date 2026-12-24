@@ -142,8 +142,9 @@ export function useChatUsage(hostId: string, agentId: string): ChatUsage | null 
  * changes, so memoized view keys recompute.
  */
 export interface ProjectDirectory {
-  info(hostId: string, projectId: string): ProjectInfo | null;
-  viewKey(hostId: string, projectId: string): string;
+  info(hostId: string, projectId: string | null): ProjectInfo | null;
+  /** `NO_PROJECT` for a workspace without a project. */
+  viewKey(hostId: string, projectId: string | null): string;
 }
 
 export function useProjectDirectory(): ProjectDirectory {
@@ -155,8 +156,8 @@ export function useProjectDirectory(): ProjectDirectory {
   );
   return useMemo(
     () => ({
-      info: (hostId: string, projectId: string) => store.project(hostId, projectId),
-      viewKey: (hostId: string, projectId: string) => store.viewKey(hostId, projectId),
+      info: (hostId: string, projectId: string | null) => store.project(hostId, projectId),
+      viewKey: (hostId: string, projectId: string | null) => store.viewKey(hostId, projectId),
     }),
     // The revision is the change signal for the store's contents.
     // eslint-disable-next-line react-hooks/exhaustive-deps

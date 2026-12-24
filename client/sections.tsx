@@ -1,24 +1,27 @@
 import { memo, useCallback, type ReactNode } from "react";
 import type { WorkspaceIndicator } from "./model";
 import { Pressable, Text, View } from "react-native";
-import { type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
+import type { WorkspaceRef } from "@getpaseo/plugin/client";
+import { NO_PROJECT, NO_PROJECT_NAME } from "../shared/no-project";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { disclosureLabel, fill, useHover, useLive, useSidebar } from "./context";
-import { CountBadge, Guided, IconButton } from "./controls";
+import { BrokenRow, CountBadge, Guided, IconButton } from "./controls";
 import { DragItem, DragList, useDragHandle } from "./drag";
 import { hostHeadingHeight, OlderFold, useStickyStyle } from "./extras";
 import { Chevron, Fold, hoverTransition } from "./motion";
 import { IndicatorGlyph, LeadingSlot, ProjectStatusVisual, ProjectTile } from "./indicators";
 import { keys, nestRows, type ProjectBlock, type RowList, type StatusSection } from "./layout";
 import { STATUS_LABEL, toggled } from "./model";
+import { isProject, type ProjectItem } from "./no-project";
 import { listKeys } from "./order";
+import { RowBoundary } from "./row-boundary";
 import { PinnedMenu, ProjectMenu } from "./row-menu";
 import { useMenu, useToggleExpanded } from "./ui-state";
 import { ChatRow } from "./chat-row";
 import type { ChatItem } from "./groups";
 import { WorkspaceRow, type RowVariant } from "./workspace-row";
 import { useOnline } from "./runtime";
-import { useProject } from "./source";
+import { useProjectName } from "./source";
 import { TYPE, radius } from "./ui/tokens";
 
 /** Renderers for the list model in client/layout.ts. They draw; they do not decide. */
@@ -816,42 +819,91 @@ export const PinnedSection = memo(function PinnedSection({ list }: { list: RowLi
   );
 });
 
-export function ProjectBlockView({
-  block,
-  underHost,
-  tagHost = false,
-}: {
-  block: ProjectBlock<ProjectRef, WorkspaceRef>;
+interface ProjectBlockProps {
+  block: ProjectBlock<ProjectItem, WorkspaceRef>;
   underHost: boolean;
   /** Name the machine after the project, as no heading above does. */
   tagHost?: boolean;
-}) {
-  const { navigation, palette, readOnly, touch, preferences, metrics, on } = useSidebar();
+}
+
+/** One project's heading and rows, or the "No project" one. */
+export function ProjectBlockView(props: ProjectBlockProps) {
+  const { block } = props;
+  const [first] = block.projects;
+  const loose = block.viewKey === NO_PROJECT;
+  const known = useProjectName(isProject(first) ? first : null);
+  const name = loose ? NO_PROJECT_NAME : (known ?? "");
+  const Body = loose ? NoProjectBlock : ProjectBody;
+  return (
+    <RowBoundary data={block} fallback={<BrokenRow name={name} />}>
+      <Body {...props} name={name} />
+    </RowBoundary>
+  );
+}
+
+/** Sticky headers: where a project heading sticks, below its machine's; undefined when off. */
+function useHeadingOffset(underHost: boolean): number | undefined {
+  const { on, preferences, metrics, touch } = useSidebar();
+  if (!on.stickyHeaders) return undefined;
+  return underHost
+    ? hostHeadingHeight(preferences.values.headingStyle === "badge", metrics.rowMinHeight, touch)
+    : 0;
+}
+
+/**
+ * Workspaces without a project, as one group. It is no project: no menu, and no "+", since the
+ * SDK's `openProject` needs one.
+ */
+function NoProjectBlock({ block, underHost, tagHost = false, name }: ProjectBlockProps & { name: string }) {
+  const { palette, preferences, metrics } = useSidebar();
+  return (
+    <View style={{ paddingBottom: block.spacing }}>
+      <DisclosureRow
+        label={name}
+        compact
+        sticky={useHeadingOffset(underHost)}
+        tag={
+          // A merged group is on several machines, so it names none.
+          tagHost && block.projects.length === 1 && preferences.values.rowItems.host === "off" ? (
+            <MachineTag hostId={block.hostId} />
+          ) : undefined
+        }
+        collapseKey={block.collapseKey}
+        collapsed={block.collapsed}
+        leading={
+          <ProjectStatusVisual
+            viewKey={block.viewKey}
+            name={name}
+            indicator={block.collapsed ? block.aggregate : null}
+            backdrop={palette.backdrop}
+          />
+        }
+        tile={<ProjectTile viewKey={block.viewKey} name={name} size={metrics.tile} />}
+        aggregate={block.aggregate}
+        count={block.rows.keys.length}
+      />
+      <BlockRows block={block} underHost={underHost} />
+    </View>
+  );
+}
+
+function ProjectBody({ block, underHost, tagHost = false, name }: ProjectBlockProps & { name: string }) {
+  const { navigation, palette, readOnly, touch, preferences, metrics } = useSidebar();
   const menu = useMenu(`project:${block.key}`);
-  const name = useProject(block.projects[0], (project) => project.displayName) ?? "";
+  const projects = block.projects.filter(isProject);
   // New workspaces start on the active workspace's host when the project lives there.
   const activeHost = useLive((state) =>
-    block.projects.length > 1 ? state.activeHost : null,
+    projects.length > 1 ? state.activeHost : null,
   );
   const target =
-    block.projects.find((project) => project.hostId === activeHost) ?? block.projects[0];
+    projects.find((project) => project.hostId === activeHost) ?? projects[0];
   const newWorkspace = useCallback(() => navigation.openProject(target), [navigation, target]);
   return (
     <View style={{ paddingBottom: block.spacing }}>
       <DisclosureRow
         label={name}
         compact
-        sticky={
-          on.stickyHeaders
-            ? underHost
-              ? hostHeadingHeight(
-                  preferences.values.headingStyle === "badge",
-                  metrics.rowMinHeight,
-                  touch,
-                )
-              : 0
-            : undefined
-        }
+        sticky={useHeadingOffset(underHost)}
         tag={
           // Only when rows don't name their machine themselves (Machine on rows: Off).
           tagHost && block.hostId !== null && preferences.values.rowItems.host === "off" ? (
@@ -900,22 +952,29 @@ export function ProjectBlockView({
         <ProjectMenu
           hostId={block.hostId}
           viewKey={block.viewKey}
-          projects={block.projects}
+          projects={projects}
           name={name}
           close={menu.close}
         />
       ) : null}
-      <Fold open={!block.collapsed}>
-        <ProjectRows indent={preferences.values.view !== "default"}>
-          <RowListView
-            list={block.rows}
-            variant="project"
-            underHost={underHost}
-            dragKey={listKeys.rows(block.viewKey)}
-          />
-        </ProjectRows>
-      </Fold>
+      <BlockRows block={block} underHost={underHost} />
     </View>
+  );
+}
+
+function BlockRows({ block, underHost }: Pick<ProjectBlockProps, "block" | "underHost">) {
+  const { preferences } = useSidebar();
+  return (
+    <Fold open={!block.collapsed}>
+      <ProjectRows indent={preferences.values.view !== "default"}>
+        <RowListView
+          list={block.rows}
+          variant="project"
+          underHost={underHost}
+          dragKey={listKeys.rows(block.viewKey)}
+        />
+      </ProjectRows>
+    </Fold>
   );
 }
 

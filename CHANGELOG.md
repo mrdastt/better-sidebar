@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- Fixed: with Paseo 0.22, one workspace without a project stopped the whole sidebar from loading.
+- New: chats that belong to no project sit together in a "No project" group above your projects.
+- New setting, **Pin new chats with no project**, right under **Pin new chats automatically**. It follows that switch until you set it.
+- Archiving a workspace shows Paseo's own warning before a folder with files in it is deleted, also when you archive several at once.
+- A row that fails to draw no longer takes the rest of the sidebar with it.
+
 ## 0.9.4
 
 - Fixed: **Pin new chats automatically** also pinned chats started by a script, such as `paseo run --label job=nightly` on a timer. A chat that a program started with a label now stays unpinned. Labels you give a workspace change nothing.

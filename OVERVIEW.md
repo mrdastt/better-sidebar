@@ -10,10 +10,11 @@ Install it on **one machine only**, the one that is online most. Every computer,
 
 - **Spaces** show one set of work at a time. Move a chat, workspace, project or group into one from its menu, and switch between them from a bar at the bottom of the sidebar.
 - **Groups** are folders of your own for projects, workspaces and single chats, from any machine.
+- **No project.** Chats that belong to no project sit together in a "No project" group above your projects.
 - **Order.** Drag projects, workspaces, chats, groups and machines, or sort a list by newest or recent activity. On touch, hold and then move; with the keyboard, press Alt+Enter.
 - **Labels.** Paseo's labels show on every row. Give each one a style, a color and an icon, and let rules or automatic labels add them for you.
 - **Views and presets.** List by project, machine, status or in one flat list. Four presets set the view, features and look together, with a live preview in the settings.
-- **Pin new chats automatically** pins each chat you start yourself. It is off by default.
+- **Pin new chats automatically** pins each chat you start yourself. It is off by default. A second switch covers chats with no project.
 - **Tree, Inbox strip, status chips and Older fold** show chats under their workspace, what needs you, counts by status, and idle work folded away.
 - **Agent tools.** Agents get `sidebar_*` tools to read and arrange the sidebar, and to label and pin workspaces. Each action has a switch under Device; renaming, reordering, moving and deleting are off by default.
 
@@ -29,4 +30,5 @@ The plugin sends nothing to outside services. When an agent calls a `sidebar_*` 
 
 - Mark as read, and renaming or removing a project, use parts of the Paseo app that plugins have no official call for. If a Paseo update changes them, those menu items are dimmed.
 - Resizing Paseo's top area works in the web and desktop apps only.
+- Agent tools, label rules and automatic labels don't reach chats with no project: Paseo doesn't show those to a plugin's server part. You can still label them yourself.
 - While the machine that runs the plugin is offline, Paseo's own sidebar shows instead.

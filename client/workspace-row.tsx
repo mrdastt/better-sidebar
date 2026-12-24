@@ -2,8 +2,10 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type GestureResponderEvent } from "react-native";
 import { usePaseo, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { NO_PROJECT_NAME } from "../shared/no-project";
+import { archiveWorkspace } from "./archive";
 import { ChatRow } from "./chat-row";
-import { Guided } from "./controls";
+import { BrokenRow, Guided } from "./controls";
 import type { ChatItem } from "./groups";
 import { useNow } from "./clock";
 import { useHover, useLive, useSidebar } from "./context";
@@ -21,6 +23,7 @@ import {
   compactNumber,
   displayTitle,
   formatTime,
+  sameSnapshot,
   toggled,
   type Workspace,
   statusInset,
@@ -28,6 +31,7 @@ import {
   statusStep,
 } from "./model";
 import { Fold, hoverTransition } from "./motion";
+import { RowBoundary } from "./row-boundary";
 import { RowLabels } from "./label-chip";
 import { MetaRow } from "./row-items";
 import { useHoverCards } from "./floating";
@@ -37,7 +41,7 @@ import { TYPE } from "./ui/tokens";
 import { ArchiveConfirm, errorText, WorkspaceMenu } from "./row-menu";
 import { useWorkspaceRuntime } from "./runtime";
 import { useExpanded, useMenu, useRenaming, useSelection, useToggleExpanded } from "./ui-state";
-import { useProject } from "./source";
+import { useProjectName, useWorkspace } from "./source";
 
 /**
  * Where a row sits. The leading slot shows only what the row's context does not already say,
@@ -50,13 +54,17 @@ import { useProject } from "./source";
 export type RowVariant = "project" | "pinned" | "status" | "single";
 
 /** A workspace row; memoised, so a list that re-renders leaves unchanged rows alone. */
-export const WorkspaceRow = memo(function WorkspaceRow({
-  reference,
-  variant,
-  underHost = false,
-  projectIcon = false,
-  scope = "",
-}: {
+export const WorkspaceRow = memo(function WorkspaceRow(props: WorkspaceRowProps) {
+  const snapshot = useWorkspace(props.reference, undefined, sameSnapshot);
+  if (!snapshot) return null;
+  return (
+    <RowBoundary data={snapshot} fallback={<BrokenRow name={snapshot.name} />}>
+      <WorkspaceEntry {...props} />
+    </RowBoundary>
+  );
+});
+
+interface WorkspaceRowProps {
   reference: WorkspaceRef;
   variant: RowVariant;
   /** Under a host heading, which names the host and indents the row. */
@@ -65,7 +73,16 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   projectIcon?: boolean;
   /** Keeps the menus of a row shown twice apart, such as in the Inbox strip and its list. */
   scope?: string;
-}) {
+}
+
+/** The row and, with the Tree feature, its chats under it. */
+function WorkspaceEntry({
+  reference,
+  variant,
+  underHost = false,
+  projectIcon = false,
+  scope = "",
+}: WorkspaceRowProps) {
   const workspace = useShownWorkspace(reference);
   const { on, preferences } = useSidebar();
   const chats = useLive((state) => (on.tree && state.chats.get(reference.key)) || NO_CHATS);
@@ -97,7 +114,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       </Fold>
     </View>
   );
-});
+}
 
 const NO_CHATS: readonly ChatItem[] = [];
 
@@ -174,7 +191,7 @@ function Row({
   const [pressed, setPressed] = useState(false);
   const runtime = useWorkspaceRuntime(workspace.hostId, workspace.id);
   const projectName =
-    useProject(workspace.project, (project) => project.displayName) ?? workspace.projectDisplayName;
+    useProjectName(workspace.project) ?? workspace.projectDisplayName ?? NO_PROJECT_NAME;
   const viewKey = directory.viewKey(workspace.hostId, workspace.projectId);
   const menu = useMenu(`${scope}workspace:${reference.key}`);
   const confirm = useMenu(`${scope}archive:${reference.key}`);
@@ -240,17 +257,19 @@ function Row({
     menu.close();
     navigation.openWorkspace(reference);
   }, [menu, navigation, reference]);
-  const archive = useCallback(() => {
+  // What Paseo says archiving would destroy, once it refused because of it.
+  const [warnings, setWarnings] = useState<readonly string[]>([]);
+  const archive = (confirmed: boolean) => {
     menu.close();
-    paseo.workspaces
-      .ref(reference)
-      .archive()
-      .then((result) => {
-        if (result.error) toast.error(result.error);
+    confirm.close();
+    archiveWorkspace(paseo.workspaces.ref(reference), confirmed)
+      .then((found) => {
+        setWarnings(found);
+        if (found.length > 0) confirm.show({ currentTarget: rowRef.current });
         return undefined;
       })
       .catch((error: unknown) => toast.error(errorText(error)));
-  }, [menu, paseo, reference, toast]);
+  };
   // Select mode: a press picks the row; Shift picks every row from the last pick to this one.
   const pick = (event: GestureResponderEvent) => {
     const last = selection.last();
@@ -258,9 +277,13 @@ function Row({
     selection.toggle(reference, shift && last ? rowRange(last, reference.key) : null);
   };
   // As stock: a worktree archives at once unless it has (or may have) unsaved work; then ask,
-  // with the check opening where Archive was pressed.
-  const requestArchive =
-    workspace.kind === "worktree" && runtime.unsaved !== false ? confirm.show : archive;
+  // with the check opening where Archive was pressed. Whatever else Paseo warns about, such as the
+  // files of a workspace without a project, is asked in its words before anything is lost.
+  const requestArchive = (event?: unknown) => {
+    setWarnings([]);
+    if (workspace.kind === "worktree" && runtime.unsaved !== false) confirm.show(event);
+    else archive(false);
+  };
 
   return (
     <View>
@@ -430,7 +453,12 @@ function Row({
         />
       ) : null}
       {confirm.open ? (
-        <ArchiveConfirm name={workspace.name} onConfirm={archive} close={confirm.close} />
+        <ArchiveConfirm
+          name={workspace.name}
+          warnings={warnings}
+          onConfirm={() => archive(warnings.length > 0)}
+          close={confirm.close}
+        />
       ) : null}
     </View>
   );

@@ -24,9 +24,9 @@ interface WorkspaceFact {
   labels: string[];
 }
 
-/** A project of this machine and the workspaces under it. */
+/** A project of this machine and the workspaces under it, or (null) the workspaces without one. */
 export interface ProjectFact {
-  projectId: string;
+  projectId: string | null;
   /** The key the sidebar uses for the project; see `client/runtime.tsx`. */
   viewKey: string;
   name: string;
@@ -132,7 +132,7 @@ function refText(facts: Facts, item: GroupRef): { text: string; name: string } |
       : null;
   }
   const found = facts.projects.find((project) => project.viewKey === item.viewKey);
-  return found ? { text: `project:${found.projectId}`, name: found.name } : null;
+  return found && found.projectId !== null ? { text: `project:${found.projectId}`, name: found.name } : null;
 }
 
 // List ----------------------------------------------------------------------------------------
@@ -154,7 +154,8 @@ export function describeSidebar(layout: LayoutValues, facts: Facts) {
       projects: space.projectKeys,
     })),
     projects: facts.projects.map((project) => ({
-      ref: `project:${project.projectId}`,
+      // "No project" is no item: only its workspaces can be moved.
+      ref: project.projectId === null ? null : `project:${project.projectId}`,
       name: project.name,
       workspaces: project.workspaces.map((workspace) => ({
         ref: `workspace:${workspace.id}`,

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { usePaseo } from "@getpaseo/plugin/client";
+import { usePaseo, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
+import { archiveWorkspace } from "./archive";
 import { useSidebar } from "./context";
 import { MenuCard, MenuNote } from "./controls";
 import { useAskName } from "./dialogs";
@@ -9,17 +10,24 @@ import { markWorkspaceRead, readState } from "./host-runtime";
 import type { Workspace } from "./model";
 import { GroupPicker } from "./row-menu";
 import { SpacePicker } from "./space-picker";
-import { useWorkspaces } from "./source";
+import { useWorkspace, useWorkspaces } from "./source";
 import { useMenu, useSelectedRefs, useSelection } from "./ui-state";
 import { font, radius, space, TOUCH_TARGET } from "./ui/tokens";
 import { webDocument } from "./web";
+
+/** A workspace Paseo did not archive, and its reasons. */
+interface Refused {
+  ref: WorkspaceRef;
+  warnings: readonly string[];
+}
 
 const errorText = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
 
 /**
  * Select mode's bar: how many rows are picked, how to pick more, and what to do with them all at
  * once, on any machine. It stays until Cancel, Escape or Archive, so actions can follow each other.
- * Over the list on desktop; at the bottom with 44 px targets on touch. Archive asks first.
+ * Over the list on desktop; at the bottom with 44 px targets on touch. Archive asks first, and asks
+ * again, in Paseo's words, about each workspace that would lose files or stop a running chat.
  */
 export function SelectBar() {
   const { theme, palette, touch, preferences } = useSidebar();
@@ -31,6 +39,7 @@ export function SelectBar() {
   const groupMenu = useMenu("select:group");
   const spaceMenu = useMenu("select:space");
   const [confirm, setConfirm] = useState(false);
+  const [refused, setRefused] = useState<readonly Refused[]>([]);
   const { end } = selection;
   const keys = useMemo(() => new Set(refs.map((ref) => ref.key)), [refs]);
   const unread = useWorkspaces(
@@ -41,6 +50,7 @@ export function SelectBar() {
   );
   useEffect(() => {
     if (!selection.selecting) setConfirm(false);
+    setRefused([]);
     if (!selection.selecting || !webDocument) return;
     // Escape closes an open menu first (its own listener); only then does it leave select mode.
     const doc = webDocument as typeof webDocument & { querySelector?: (selector: string) => unknown };
@@ -56,6 +66,26 @@ export function SelectBar() {
   const each = (action: (handle: ReturnType<typeof paseo.workspaces.ref>) => Promise<unknown>) =>
     Promise.all(refs.map((ref) => action(paseo.workspaces.ref(ref))));
   const count = (n: number) => `${n} workspace${n === 1 ? "" : "s"}`;
+
+  const archive = async (targets: readonly WorkspaceRef[], confirmed: boolean) => {
+    setConfirm(false);
+    setRefused([]);
+    const results = await Promise.all(
+      targets.map((ref) =>
+        archiveWorkspace(paseo.workspaces.ref(ref), confirmed).then(
+          (warnings) => ({ ref, warnings, error: null }),
+          (error: unknown) => ({ ref, warnings: [], error: errorText(error) }),
+        ),
+      ),
+    );
+    const failed = results.find((result) => result.error !== null);
+    const asked = results.filter((result) => result.warnings.length > 0);
+    const archived = results.filter((result) => result.error === null).length - asked.length;
+    if (archived > 0) toast.show(`Archived ${count(archived)}`);
+    if (failed?.error) toast.error(failed.error);
+    if (asked.length > 0) setRefused(asked);
+    else end();
+  };
 
   // Mark as read, per host, through the app's own client (client/host-runtime.ts).
   const byHost = new Map<string, string[]>();
@@ -126,20 +156,27 @@ export function SelectBar() {
       <Text style={{ ...font("meta"), color: theme.colors.foregroundMuted, paddingHorizontal: space.s2, paddingBottom: space.s1 }}>
         {touch ? "Tap rows to add or remove them." : "Click rows to add or remove them; Shift-click picks a range."}
       </Text>
-      {confirm ? (
+      {refused.length > 0 ? (
+        <View>
+          {refused.map((entry) => (
+            <RefusedLine key={entry.ref.key} entry={entry} />
+          ))}
+          <View style={{ ...row, justifyContent: "flex-end" }}>
+            {button("Keep", end, { off: false })}
+            {button("Archive anyway", () => void archive(refused.map((entry) => entry.ref), true), {
+              danger: true,
+              strong: true,
+              off: false,
+            })}
+          </View>
+        </View>
+      ) : confirm ? (
         <View style={row}>
           <Text style={{ ...font("meta"), color: theme.colors.foregroundMuted, paddingHorizontal: space.s2, flexGrow: 1, flexShrink: 1 }}>
             {`Archive ${count(refs.length)}? Unsaved work in worktrees may be lost.`}
           </Text>
           {button("Keep", () => setConfirm(false), { off: false })}
-          {button(
-            "Archive",
-            () => {
-              void done(each((handle) => handle.archive()), `Archived ${count(refs.length)}`);
-              end();
-            },
-            { danger: true, strong: true },
-          )}
+          {button("Archive", () => void archive(refs, false), { danger: true, strong: true })}
         </View>
       ) : (
         <View style={row}>
@@ -182,5 +219,17 @@ export function SelectBar() {
         </MenuCard>
       ) : null}
     </View>
+  );
+}
+
+/** A workspace's name and why Paseo asks before archiving it. */
+function RefusedLine({ entry }: { entry: Refused }) {
+  const { theme } = useSidebar();
+  const name = useWorkspace(entry.ref, (workspace) => workspace.name) ?? "Workspace";
+  return (
+    <Text style={{ ...font("meta"), color: theme.colors.foregroundMuted, paddingHorizontal: space.s2, paddingBottom: space.s1 }}>
+      <Text style={{ color: theme.colors.foreground }}>{name}</Text>
+      {`: ${entry.warnings.join(" ")}`}
+    </Text>
   );
 }

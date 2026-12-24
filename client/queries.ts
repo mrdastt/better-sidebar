@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { useSubscription, type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
 import type { SidebarPreferences } from "../shared/preferences";
+import { NO_PROJECT, NO_PROJECT_NAME } from "../shared/no-project";
 import { pendingPermissions } from "../shared/rpc";
 import type { ChatItem } from "./groups";
 import type { ProjectFacts, ProjectInput } from "./layout";
@@ -24,6 +25,7 @@ import {
   type WorkspaceIndicator,
 } from "./model";
 import { useHour } from "./clock";
+import { noProjectRef, type ProjectItem } from "./no-project";
 import type { Ranks } from "./order";
 import type { ProjectDirectory } from "./runtime";
 import { useAgents, useProjects, useWorkspaces } from "./source";
@@ -35,8 +37,8 @@ import { useAgents, useProjects, useWorkspaces } from "./source";
 export interface SidebarData {
   /** Visible pinned workspaces, most recently pinned first. */
   pinned: readonly WorkspaceRef[];
-  /** Projects in name order, filtered by host. */
-  projects: ProjectInput<ProjectRef>[];
+  /** Projects in name order, filtered by host; first, one entry per host with workspaces that have none. */
+  projects: ProjectInput<ProjectItem>[];
   facts: ProjectFacts<WorkspaceRef>;
   /** Project view key of each pinned workspace, by ref key, for following the active space. */
   pinnedViewKeys: ReadonlyMap<string, string>;
@@ -70,8 +72,8 @@ export interface SidebarData {
   hostRecency: ReadonlyMap<string, number>;
   /** Every label in use, for the label filter. */
   labels: readonly { key: string; title: string }[];
-  /** One project per view key, for the project filter. */
-  projectOptions: readonly { viewKey: string; reference: ProjectRef }[];
+  /** One project per view key, and "No project" when used, for the project filter. */
+  projectOptions: readonly { viewKey: string; reference: ProjectItem }[];
   /**
    * Visible workspaces (pinned too) by status, ignoring the quick filters, for the status
    * chips; empty with them off.
@@ -237,7 +239,7 @@ export function useSidebarData(
       () => ({
         where: listed,
         orderBy: compareStatusRows(
-          (w) => directory.info(w.hostId, w.projectId)?.customName ?? w.projectDisplayName,
+          (w) => directory.info(w.hostId, w.projectId)?.customName ?? w.projectDisplayName ?? NO_PROJECT_NAME,
         ),
         groupBy: (w: Workspace) => {
           const indicator = workspaceState(w.indicator, raisedOf(w));
@@ -301,6 +303,19 @@ export function useSidebarData(
       [olderOn, hour, olderDays, listed, raisedOf],
     ),
   );
+  // Read past the project filter, as projects are, so "No project" stays among its choices.
+  const looseGroups = useWorkspaces(
+    useMemo(
+      () => ({
+        where: (w: Workspace) =>
+          w.projectId === null &&
+          (showBackground || !w.background) &&
+          (hostFilter.length === 0 || hostFilter.includes(w.hostId)),
+        groupBy: (w: Workspace) => w.hostId,
+      }),
+      [showBackground, hostFilter],
+    ),
+  );
   const projectRefs = useProjects(
     useMemo(
       () => ({
@@ -322,14 +337,14 @@ export function useSidebarData(
   );
 
   return useMemo(() => {
-    const projects = projectRefs.map((ref) => ({
-      ref,
-      viewKey: directory.viewKey(ref.hostId, ref.id),
-    }));
+    const projects: ProjectInput<ProjectItem>[] = [
+      ...looseGroups.map((group) => ({ ref: noProjectRef(group.key), viewKey: NO_PROJECT })),
+      ...projectRefs.map((ref) => ({ ref, viewKey: directory.viewKey(ref.hostId, ref.id) })),
+    ];
     const indicators = new Map<string, WorkspaceIndicator>();
     for (const group of statusGroups)
       for (const item of group.items) indicators.set(item.key, group.key as WorkspaceIndicator);
-    const firstByView = new Map<string, ProjectRef>();
+    const firstByView = new Map<string, ProjectItem>();
     for (const { ref, viewKey } of projects)
       if (!firstByView.has(viewKey)) firstByView.set(viewKey, ref);
     const pinnedViewKeys = new Map<string, string>();
@@ -423,6 +438,7 @@ export function useSidebarData(
     olderOn,
     chipsOn,
     inboxOn,
+    looseGroups,
     projectRefs,
     directory,
     statusGroups,

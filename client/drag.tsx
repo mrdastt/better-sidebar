@@ -289,6 +289,11 @@ interface ItemApi {
 
 const ItemContext = createContext<ItemApi | null>(null);
 
+/** Nothing in it grips the item around it, such as a heading that must not drag its machine. */
+export function NoGrip({ children }: { children: ReactNode }) {
+  return <ItemContext.Provider value={null}>{children}</ItemContext.Provider>;
+}
+
 /** The group the rows below sit in. */
 const WithinContext = createContext<string | null>(null);
 

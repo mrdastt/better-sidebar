@@ -317,3 +317,16 @@ export function Guided({ x, children }: { x?: number; children: ReactNode }) {
     </View>
   );
 }
+
+/** A row that failed to draw (client/row-boundary.tsx): its name, muted, and nothing to press. */
+export function BrokenRow({ name }: { name: string }) {
+  const { theme, metrics } = useSidebar();
+  return (
+    <View style={{ minHeight: metrics.rowMinHeight, justifyContent: "center", paddingLeft: 32, paddingRight: 8 }}>
+      {/* In line with the titles around it, past their mark or tile. */}
+      <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: metrics.font.row }}>
+        {name}
+      </Text>
+    </View>
+  );
+}

@@ -1,3 +1,4 @@
+import { NO_PROJECT } from "../shared/no-project";
 import type { getPaseoClient, PluginHostSummary } from "@getpaseo/plugin/client";
 import { sameUsage, usageOf, type ChatUsage } from "./model";
 
@@ -192,15 +193,18 @@ export class RuntimeStore {
 
   getProjectRevision = () => this.projectRevision;
 
-  project(hostId: string, projectId: string): ProjectInfo | null {
+  project(hostId: string, projectId: string | null): ProjectInfo | null {
+    if (projectId === null) return null;
     return this.projects.get(entryKey(hostId, projectId)) ?? null;
   }
 
   /**
    * The built-in sidebar's project identity: the project key, which merges one repository across
-   * hosts, unless it is missing or shared by two projects on one host.
+   * hosts, unless it is missing or shared by two projects on one host. A workspace without a
+   * project (null) has `NO_PROJECT`, the same on every host.
    */
-  viewKey(hostId: string, projectId: string): string {
+  viewKey(hostId: string, projectId: string | null): string {
+    if (projectId === null) return NO_PROJECT;
     const projectKey = this.project(hostId, projectId)?.projectKey;
     if (projectKey && !this.duplicates.has(entryKey(hostId, projectKey))) return projectKey;
     return JSON.stringify([hostId, projectId]);

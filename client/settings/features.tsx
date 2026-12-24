@@ -18,7 +18,7 @@ import {
   SORT_OPTIONS,
   VIEW_OPTIONS,
 } from "./options";
-import { DEFAULT_PREFERENCES, type Feature, type SidebarPreferences } from "../../shared/preferences";
+import { autoPinTimes, DEFAULT_PREFERENCES, type Feature, type SidebarPreferences } from "../../shared/preferences";
 import { usePreferences, type Preferences } from "../preferences";
 import { PageWithPreview } from "./preview";
 import { useAvailability } from "./use-availability";
@@ -429,9 +429,15 @@ function PinnedSection({ preferences, theme, touch }: { preferences: Preferences
         />
         <SettingsSwitch
           label="Pin new chats automatically"
-          hint={`Pins each chat you start yourself from now on, once. Chats that agents, schedules, scripts and other plugins start stay unpinned.${source(values, "autoPinSince")}`}
+          hint={`Pins each chat you start yourself in a project from now on, once. Chats that agents, schedules, scripts and other plugins start stay unpinned.${source(values, "autoPinSince")}`}
           value={!!values.autoPinSince}
           onValueChange={(on) => update({ autoPinSince: on ? new Date().toISOString() : null })}
+        />
+        <SettingsSwitch
+          label="Pin new chats with no project"
+          hint={`The same for chats you start without a project. Follows the switch above until you set it.${source(values, "autoPinNoProjectSince")}`}
+          value={!!autoPinTimes(values).noProject}
+          onValueChange={(on) => update({ autoPinNoProjectSince: on ? new Date().toISOString() : null })}
         />
         <SettingsSwitch
           label="Project icon"

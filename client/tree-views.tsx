@@ -1,16 +1,18 @@
 import { memo, useMemo } from "react";
 import { Text, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import type { ProjectRef, WorkspaceRef } from "@getpaseo/plugin/client";
+import type { WorkspaceRef } from "@getpaseo/plugin/client";
+import { NO_PROJECT_NAME } from "../shared/no-project";
 import type { Group } from "../shared/preferences";
 import { ChatRow } from "./chat-row";
 import { useSidebar } from "./context";
 import { Guided, IconButton } from "./controls";
 import { hostHeadingHeight, useStickyStyle } from "./extras";
-import { DragItem, DragList, GroupDropZone } from "./drag";
-import type { Entry, GroupNode, MachineNode, Tree, UngroupedNode } from "./groups";
+import { DragItem, DragList, GroupDropZone, NoGrip } from "./drag";
+import { isNoProject, type Entry, type GroupNode, type MachineNode, type Tree, type UngroupedNode } from "./groups";
 import { ProjectStatusVisual, ProjectTile, Tile } from "./indicators";
-import { useProject, useWorkspace } from "./source";
+import { isProject, type ProjectItem } from "./no-project";
+import { useProjectName, useWorkspace } from "./source";
 import { mixHex } from "./palette";
 import { projectInitial } from "./model";
 import { isIconName } from "../shared/icons";
@@ -26,7 +28,7 @@ import { TYPE, radius } from "./ui/tokens";
 
 /** Renderers for the machine and group trees of client/groups.ts. They draw; they do not decide. */
 
-type TreeEntry = Entry<ProjectRef, WorkspaceRef>;
+type TreeEntry = Entry<ProjectItem, WorkspaceRef>;
 
 /** A group's tile: its color, with a lucide icon, an emoji or the name's initial. */
 function GroupTile({ group, size }: { group: Group; size: number }) {
@@ -43,7 +45,7 @@ function GroupTile({ group, size }: { group: Group; size: number }) {
 
 /** One project of a group's stack, from a project entry or a workspace row. */
 type StackMember =
-  | { kind: "project"; ref: ProjectRef; viewKey: string }
+  | { kind: "project"; ref: ProjectItem; viewKey: string }
   | { kind: "row"; ref: WorkspaceRef };
 
 function stackMembers(entries: readonly TreeEntry[]): StackMember[] {
@@ -71,7 +73,7 @@ function StackTile({ found, size }: { found: string | null; size: number }) {
   const { directory } = useSidebar();
   if (!found) return null;
   const [hostId = "", id = "", name = ""] = found.split(SEP);
-  return <ProjectTile viewKey={directory.viewKey(hostId, id)} name={name} size={size} />;
+  return <ProjectTile viewKey={directory.viewKey(hostId, id || null)} name={name || NO_PROJECT_NAME} size={size} />;
 }
 
 function StackFromProject({
@@ -79,11 +81,11 @@ function StackFromProject({
   viewKey,
   size,
 }: {
-  projectRef: ProjectRef;
+  projectRef: ProjectItem;
   viewKey: string;
   size: number;
 }) {
-  const name = useProject(projectRef, (value) => value.displayName) as string | null;
+  const name = useProjectName(isProject(projectRef) ? projectRef : null);
   return <ProjectTile viewKey={viewKey} name={name ?? ""} size={size} />;
 }
 
@@ -249,7 +251,7 @@ function useFolderNodes(entries: readonly TreeEntry[], listKey: string, enabled:
             (entry) => {
               if (entry.type !== "project") return null;
               const ref = entry.block.projects[0];
-              return ref ? (directory.info(ref.hostId, ref.id)?.rootPath ?? null) : null;
+              return ref && isProject(ref) ? (directory.info(ref.hostId, ref.id)?.rootPath ?? null) : null;
             },
             keys.folder(listKey, ""),
           )
@@ -258,8 +260,24 @@ function useFolderNodes(entries: readonly TreeEntry[], listKey: string, enabled:
   );
 }
 
+/** Entries in order: "No project", which stays on top and does not drag, then the drag list. */
+function Entries(props: Parameters<typeof EntryList>[0]) {
+  const loose = props.entries.filter(isNoProject);
+  if (loose.length === 0) return <EntryList {...props} />;
+  return (
+    <>
+      <NoGrip>
+        {loose.map((entry) => (
+          <EntryBody key={entry.orderKey} entry={entry} underHost={props.underHost} />
+        ))}
+      </NoGrip>
+      <EntryList {...props} entries={props.entries.filter((entry) => !isNoProject(entry))} />
+    </>
+  );
+}
+
 /** Entries as one drag list. Projects and workspaces can also drop onto a group header. */
-function Entries({
+function EntryList({
   entries,
   underHost,
   listKey,
@@ -303,7 +321,7 @@ function Entries({
   );
 }
 
-type GroupNodes = readonly GroupNode<ProjectRef, WorkspaceRef>[];
+type GroupNodes = readonly GroupNode<ProjectItem, WorkspaceRef>[];
 
 /** Groups as one drag list. */
 function Groups({ nodes, underHost }: { nodes: GroupNodes; underHost: boolean }) {
@@ -323,7 +341,7 @@ function GroupView({
   node,
   underHost,
 }: {
-  node: GroupNode<ProjectRef, WorkspaceRef>;
+  node: GroupNode<ProjectItem, WorkspaceRef>;
   underHost: boolean;
 }) {
   const { theme, palette, metrics, readOnly, touch, on, preferences } = useSidebar();
@@ -427,7 +445,7 @@ function GroupView({
   );
 }
 
-function MachineView({ node }: { node: MachineNode<ProjectRef, WorkspaceRef> }) {
+function MachineView({ node }: { node: MachineNode<ProjectItem, WorkspaceRef> }) {
   const menu = useMenu(`machine:${node.collapseKey}`);
   const inside = (
     <>
@@ -460,7 +478,7 @@ function MachineView({ node }: { node: MachineNode<ProjectRef, WorkspaceRef> }) 
   );
 }
 
-function UngroupedView({ node }: { node: UngroupedNode<ProjectRef, WorkspaceRef> }) {
+function UngroupedView({ node }: { node: UngroupedNode<ProjectItem, WorkspaceRef> }) {
   return (
     <View>
       <SectionHeader title="Ungrouped" collapseKey={node.collapseKey} collapsed={node.collapsed} />
@@ -471,7 +489,7 @@ function UngroupedView({ node }: { node: UngroupedNode<ProjectRef, WorkspaceRef>
   );
 }
 
-export const TreeView = memo(function TreeView({ tree }: { tree: Tree<ProjectRef, WorkspaceRef> }) {
+export const TreeView = memo(function TreeView({ tree }: { tree: Tree<ProjectItem, WorkspaceRef> }) {
   const named = tree.machines.filter((node) => node.hostId !== null);
   return (
     <>

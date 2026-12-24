@@ -2,14 +2,16 @@ import { memo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { ProviderIcon } from "@getpaseo/plugin/client/ui";
+import { NO_PROJECT_NAME } from "../shared/no-project";
 import { useHover, useLive, useSidebar } from "./context";
-import { IconButton } from "./controls";
+import { BrokenRow, IconButton } from "./controls";
 import { useDragHandle } from "./drag";
 import { hoverTransition } from "./motion";
 import type { ChatItem } from "./groups";
 import { ProjectTile, StatusIndicator, StatusWordText } from "./indicators";
 import { useNow } from "./clock";
 import { capitalize, chatState, formatTime, sameSnapshot } from "./model";
+import { RowBoundary } from "./row-boundary";
 import { ProjectTag } from "./row-items";
 import { MachineTag } from "./sections";
 import { ChatMenu } from "./row-menu";
@@ -37,7 +39,11 @@ export const ChatRow = memo(function ChatRow({
 }) {
   const agent = useAgent(chat, undefined, sameSnapshot);
   if (!agent) return null;
-  return <Row chat={chat} agent={agent} tagHost={tagHost} nested={nested} inbox={inbox} />;
+  return (
+    <RowBoundary data={agent} fallback={<BrokenRow name={agent.title?.trim() || capitalize(agent.provider)} />}>
+      <Row chat={chat} agent={agent} tagHost={tagHost} nested={nested} inbox={inbox} />
+    </RowBoundary>
+  );
 });
 
 function Row({
@@ -56,7 +62,7 @@ function Row({
   const workspace = useWorkspace(agent.workspace, (value) => ({
     name: value.name,
     projectId: value.projectId,
-    projectName: value.projectDisplayName,
+    projectName: value.projectDisplayName ?? NO_PROJECT_NAME,
   }));
   const {
     navigation,

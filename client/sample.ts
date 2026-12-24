@@ -313,7 +313,7 @@ export function withSampleLabels(sample: Sample, values: SidebarPreferences): Sa
   const workspaces = sample.workspaces.map((workspace) => {
     const added = desiredLabels({
       title: workspace.title ?? workspace.name,
-      project: names.get(workspace.project.key) ?? "",
+      project: (workspace.project && names.get(workspace.project.key)) ?? "",
       rules: values.labelRules,
       flags: values.autoLabels,
       agents: (agentsOf.get(workspace.ref.key) ?? []).map((agent) => ({

@@ -15,6 +15,7 @@ import {
 import { useSidebar } from "./context";
 import { MenuBack, MenuCard, MenuDot, MenuItem, MenuNote, MenuSeparator } from "./controls";
 import { currentSpace } from "./groups";
+import { NO_PROJECT_NAME } from "../shared/no-project";
 import { ProjectTile } from "./indicators";
 import { filterCount, toggled, type Workspace } from "./model";
 import { markWorkspaceRead, readState } from "./host-runtime";
@@ -22,7 +23,8 @@ import { useToast } from "@getpaseo/plugin/client/ui";
 import type { SidebarData } from "./queries";
 import { SpaceMenu } from "./space-switcher";
 import { useOnline } from "./runtime";
-import { useProject, useWorkspaces } from "./source";
+import { isProject } from "./no-project";
+import { useProjectName, useWorkspaces } from "./source";
 import { radius } from "./ui/tokens";
 
 /**
@@ -447,7 +449,9 @@ export function ProjectFilterItem({
   value?: string;
   onPress: () => void;
 }) {
-  const name = useProject(option.reference, (project) => project.displayName) ?? option.viewKey;
+  const { reference } = option;
+  const known = useProjectName(isProject(reference) ? reference : null);
+  const name = known ?? (isProject(reference) ? option.viewKey : NO_PROJECT_NAME);
   return (
     <MenuItem
       label={name}

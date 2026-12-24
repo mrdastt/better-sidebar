@@ -56,6 +56,14 @@ export const useWorkspace = entity(sdk.useWorkspace, (sample) => sample.workspac
 export const useAgent = entity(sdk.useAgent, (sample) => sample.agents);
 export const useProject = entity(sdk.useProject, (sample) => sample.projects);
 
+/** The SDK's hook reads the ref it is given; this one names no project, so it finds none. */
+const NOWHERE: sdk.ProjectRef = { kind: "project", key: "", hostId: "", id: "" };
+
+/** A project's name as shown; null without a project, or while it is not known. */
+export function useProjectName(reference: sdk.ProjectRef | null): string | null {
+  return useProject(reference ?? NOWHERE, (project) => project.displayName);
+}
+
 export function useHosts(): readonly sdk.PluginHostSummary[] {
   const sample = useSample();
   return sample ? sample.hosts : sdk.useHosts();

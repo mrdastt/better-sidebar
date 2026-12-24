@@ -43,7 +43,8 @@ async function allWorkspaces(paseo: PaseoApi): Promise<WorkspaceFacts[]> {
       found.push({
         id: entry.id,
         title: entry.title ?? entry.name,
-        project: entry.projectDisplayName,
+        // No project: a "project contains" rule never matches.
+        project: entry.projectDisplayName ?? "",
         labels: entry.labels ?? [],
         ours: readOurs(entry.metadata?.[AUTO_METADATA_KEY]),
       });

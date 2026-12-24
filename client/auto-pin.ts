@@ -1,8 +1,9 @@
 /**
- * "Pin new chats automatically": which workspaces to pin as they appear. Pure, so the rules are
+ * "Pin new chats automatically" and "Pin new chats with no project": which workspaces to pin as they appear. Pure, so the rules are
  * tested apart from the hook that feeds them (client/auto-pin-watch.tsx).
  */
 
+import type { AutoPinTimes } from "../shared/preferences";
 import { SKIP_PIN_LABEL } from "../shared/plugin-keys";
 
 /** A workspace is new for this long after it was created; later it is left alone. */
@@ -37,6 +38,8 @@ export interface PinCandidate {
   skip: boolean;
   /** Made by an agent: the workspace has a parent agent or parent workspace. */
   child: boolean;
+  /** Belongs to no project, so the second switch decides. */
+  noProject: boolean;
 }
 
 export interface PinChat {
@@ -49,7 +52,7 @@ export interface PinChat {
 
 /**
  * The workspaces to pin now. A workspace is decided once, when its first chat shows: pinned if it
- * was created after the switch turned on, within the window, not pinned already, not a
+ * was created after its switch (in a project, or in none) turned on, within the window, not pinned already, not a
  * background workspace, not made by an agent, and its chats not started by an agent, a schedule,
  * a script or another plugin. Every decided key goes into `seen`, so a workspace unpinned later
  * is never pinned again. One with no chat yet waits for it.
@@ -57,12 +60,13 @@ export interface PinChat {
 export function autoPinPicks(
   workspaces: readonly PinCandidate[],
   chats: readonly PinChat[],
-  since: string | null,
+  since: AutoPinTimes,
   now: number,
   seen: Set<string>,
 ): string[] {
-  const start = since ? Date.parse(since) : NaN;
-  if (Number.isNaN(start)) return [];
+  const startOf = (at: string | null) => (at ? Date.parse(at) : NaN);
+  const starts = { project: startOf(since.project), noProject: startOf(since.noProject) };
+  if (Number.isNaN(starts.project) && Number.isNaN(starts.noProject)) return [];
   const byWorkspace = new Map<string, PinChat[]>();
   for (const chat of chats) {
     if (chat.background) continue;
@@ -74,7 +78,9 @@ export function autoPinPicks(
   for (const workspace of workspaces) {
     if (seen.has(workspace.key)) continue;
     const created = workspace.createdAt ? Date.parse(workspace.createdAt) : NaN;
-    if (Number.isNaN(created) || created < start || now - created > AUTO_PIN_WINDOW_MS) {
+    const start = workspace.noProject ? starts.noProject : starts.project;
+    // An unset time is NaN, which no comparison passes.
+    if (!(created >= start) || now - created > AUTO_PIN_WINDOW_MS) {
       seen.add(workspace.key);
       continue;
     }

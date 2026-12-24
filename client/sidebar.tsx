@@ -53,7 +53,7 @@ import { useLocalHostId } from "./local-host";
 import { listKeys, machineComparer, orderItems, PINNED_SORT, type OrderState } from "./order";
 import { filterCount, quickMatches, WORKSPACE_LIMIT, type WorkspaceIndicator } from "./model";
 import { makePalette } from "./palette";
-import { lastWorkspaceSettings } from "../shared/preferences";
+import { autoPinTimes, lastWorkspaceSettings } from "../shared/preferences";
 import { LayoutRefresh, usePreferences, type Preferences } from "./preferences";
 import { chatsInSpace, chatsUnder, inboxInSpace, placesOf } from "./places";
 import { useProjectOrder, useSidebarData, type SidebarData } from "./queries";
@@ -109,13 +109,12 @@ function SidebarWith({
   ...view
 }: Parameters<typeof WorkspaceSidebar>[0] & { stored: Preferences }) {
   if (preferences.loading) return <SidebarSkeleton theme={view.theme} />;
+  const autoPin = autoPinTimes(preferences.values);
   return (
     <RuntimeProvider watchAgents={!readOnly && preferences.values.appearance.hoverCard}>
       <UiStateProvider>
         {readOnly ? null : <LayoutRefresh />}
-        {readOnly || !preferences.values.autoPinSince ? null : (
-          <AutoPinWatch since={preferences.values.autoPinSince} />
-        )}
+        {readOnly || !(autoPin.project || autoPin.noProject) ? null : <AutoPinWatch since={autoPin} />}
         <SidebarContent
           view={view}
           preferences={preferences}

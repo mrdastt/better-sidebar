@@ -4,7 +4,8 @@ import { openExternalUrl } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import type { SidebarPreferences } from "../shared/preferences";
 import { useHover, useSidebar, type SidebarContextValue } from "./context";
-import { ChecksGlyph, ProjectTile } from "./indicators";
+import { NO_PROJECT } from "../shared/no-project";
+import { ChecksGlyph, NoProjectIcon, ProjectTile } from "./indicators";
 import { stockHost } from "./stock-hosts";
 import { normalizeBranch, type Workspace } from "./model";
 import type { PullRequestState, WorkspaceRuntime } from "./runtime";
@@ -126,7 +127,7 @@ const ROW_ITEMS: readonly RowItemDefinition[] = [
       const muted = sidebar.theme.colors.foregroundMuted;
       return (
         <>
-          <Icon name="Folder" size={12} color={muted} />
+          {viewKey === NO_PROJECT ? <NoProjectIcon size={12} /> : <Icon name="Folder" size={12} color={muted} />}
           <MetaText color={muted}>{projectName}</MetaText>
         </>
       );

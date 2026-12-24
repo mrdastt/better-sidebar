@@ -4,6 +4,7 @@ import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { SpaceItem } from "../shared/group-ops";
 import { isIconName } from "../shared/icons";
+import { NO_PROJECT_NAME } from "../shared/no-project";
 import type { Space } from "../shared/preferences";
 import { useSidebar } from "./context";
 import { MenuDot, MenuItem, MenuSeparator } from "./controls";
@@ -48,7 +49,8 @@ function useFacts(items: readonly MoveItem[]): ReadonlyMap<string, Facts> {
             viewKey: directory.viewKey(workspace.hostId, workspace.projectId),
             project:
               directory.info(workspace.hostId, workspace.projectId)?.customName ??
-              workspace.projectDisplayName,
+              workspace.projectDisplayName ??
+              NO_PROJECT_NAME,
             title: workspace.title ?? workspace.name,
           } satisfies Facts),
       };

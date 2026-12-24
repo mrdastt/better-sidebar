@@ -7,6 +7,7 @@ import { useSidebar } from "./context";
 import { ProjectTile } from "./indicators";
 import { font, space } from "./ui/tokens";
 import { MenuBack, MenuCard, MenuDot, MenuItem, MenuNote, MenuSeparator } from "./controls";
+import { NO_PROJECT_NAME } from "../shared/no-project";
 import {
   LIST_SORTS,
   PINNED_GROUPINGS,
@@ -216,7 +217,7 @@ export function WorkspaceMenu({
   const more = (
     <>
       <MenuItem icon="Copy" label="Copy path" onPress={() => copy(workspace.directory, "path")} />
-      {workspace.projectKind === "git" && branch ? (
+      {(workspace.projectKind ?? "git") === "git" && branch ? (
         <MenuItem
           icon="GitBranch"
           label="Copy branch name"
@@ -287,7 +288,8 @@ export function WorkspaceMenu({
 function WorkspaceHeading({ workspace }: { workspace: Workspace }) {
   const { theme, hosts } = useSidebar();
   const directory = useProjectDirectory();
-  const line = [workspace.projectDisplayName, hosts.label(workspace.hostId)].filter(Boolean).join(" · ");
+  const project = workspace.projectDisplayName ?? NO_PROJECT_NAME;
+  const line = [project, hosts.label(workspace.hostId)].filter(Boolean).join(" · ");
   return (
     <View
       style={{
@@ -302,7 +304,7 @@ function WorkspaceHeading({ workspace }: { workspace: Workspace }) {
         borderBottomColor: theme.colors.border,
       }}
     >
-      <ProjectTile viewKey={directory.viewKey(workspace.hostId, workspace.projectId)} name={workspace.projectDisplayName} size={20} />
+      <ProjectTile viewKey={directory.viewKey(workspace.hostId, workspace.projectId)} name={project} size={20} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={{ ...font("label"), color: theme.colors.foreground }}>
           {workspace.title ?? workspace.name}
@@ -586,20 +588,29 @@ function LabelPicker({
   );
 }
 
-/** Paseo checks a worktree for unsaved work before archiving; plugins cannot, so they ask. */
+/**
+ * Asks before archiving: with Paseo's own `warnings` when it refused because of them, else, for a
+ * worktree plugins cannot check for unsaved work, with a sentence of our own.
+ */
 export function ArchiveConfirm({
   name,
+  warnings,
   onConfirm,
   close,
 }: {
   name: string;
+  warnings: readonly string[];
   onConfirm: () => void;
   close: () => void;
 }) {
   return (
     <MenuCard>
       <MenuNote
-        text={`Archive "${name}"? Uncommitted changes and unpushed commits in this worktree may be lost.`}
+        text={`Archive "${name}"? ${
+          warnings.length > 0
+            ? warnings.join(" ")
+            : "Uncommitted changes and unpushed commits in this worktree may be lost."
+        }`}
       />
       <MenuItem icon="Archive" label="Archive" destructive onPress={onConfirm} />
       <MenuItem icon="X" label="Cancel" onPress={close} />
@@ -676,10 +687,10 @@ function ParentPicker({
     useMemo(
       () => ({
         where: (workspace: Workspace) => workspace.hostId === hostId,
-        groupBy: (workspace: Workspace) => ({
-          key: workspace.projectId,
-          title: workspace.projectDisplayName,
-        }),
+        groupBy: (workspace: Workspace) =>
+          workspace.projectId === null
+            ? []
+            : { key: workspace.projectId, title: workspace.projectDisplayName ?? undefined },
       }),
       [hostId],
     ),

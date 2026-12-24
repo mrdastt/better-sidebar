@@ -33,6 +33,10 @@ Groups are folders of your own. They hold projects, workspaces and single chats,
 
 <img src="assets/groups.png" width="720" alt="A project is dragged onto the group Shop to file it there">
 
+### Chats with no project
+
+Chats that belong to no project sit together in a "No project" group above your projects. You can pin and label them, or move one into a group or Space, like any other.
+
 ### Spaces
 
 A Space holds the chats, workspaces, projects and groups you move into it, and shows only those. Turn Spaces on in the settings, then right-click a chat, workspace, project or group and choose **Move to space**. On touch, use its menu button. Pick a Space, or **New space...** to make one.
@@ -58,6 +62,8 @@ Paseo's labels show on every row. With Labels on, each one can have its own styl
 ### Pin new chats automatically
 
 With this on, each chat you start is pinned once. Chats started by agents, schedules, scripts and other plugins are left alone, and a chat you unpin stays unpinned. A chat counts as started by a script when it was given a label at the start, as in `paseo run --label job=nightly`. Labels you give a workspace don't matter here. It is off by default.
+
+**Pin new chats with no project**, right below it, does the same for chats that belong to no project. It follows the first switch until you set it.
 
 <img src="assets/pin.gif" width="640" alt="A new chat is started and appears under Pinned by itself">
 
@@ -100,7 +106,7 @@ Settings > Plugins > BetterSidebar has four pages, with a live preview beside th
 
 ### Agent tools
 
-Agents get `sidebar_*` tools to read and arrange the sidebar. Each action has a switch under Device > Agents. Reading, adding, labeling and pinning are on by default. Renaming, reordering, moving and deleting are off.
+Agents get `sidebar_*` tools to read and arrange the sidebar. Each action has a switch under Device > Agents. Reading, adding, labeling and pinning are on by default. Renaming, reordering, moving and deleting are off. They don't reach chats with no project yet, since Paseo doesn't show those to a plugin's server part.
 
 ### For plugin authors
 

@@ -15,7 +15,7 @@ describe("preview sample", () => {
     assert.ok(hosts.size >= 2);
     for (const chat of sample.agents) assert.ok(workspaces.has(chat.workspace.key), chat.id);
     for (const workspace of sample.workspaces) {
-      assert.ok(projects.has(workspace.project.key), workspace.id);
+      assert.ok(workspace.project && projects.has(workspace.project.key), workspace.id);
       assert.ok(hosts.has(workspace.hostId), workspace.id);
     }
   });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { isIconName } from "../shared/icons";
+import { NO_PROJECT } from "../shared/no-project";
 import { useSidebar } from "./context";
 import { Dot } from "./controls";
 import { runningArc, STOCK_IDLE_LIGHT, STOCK_MARKS_DARK, TYPE, radius, ink } from "./ui/tokens";
@@ -431,7 +432,26 @@ export function Tile({
   );
 }
 
-/** The project tile: the project's identity color with its icon, emoji or initial. */
+/** Paseo's own mark for workspaces without a project: lucide's folder in dashes. */
+export function NoProjectIcon({ size }: { size: number }) {
+  const { theme } = useSidebar();
+  const color = theme.colors.foregroundMuted;
+  const icon = useMemo(
+    () => ({
+      svg:
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` +
+        `<path d="M17 6h3a2 2 0 0 1 2 2v2"/><path d="M22 14v4a2 2 0 0 1-2 2h-3"/><path d="M13 20h-2"/><path d="M7 20H4a2 2 0 0 1-2-2v-4"/>` +
+        `<path d="M2 10V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.67.9l.81 1.2a2 2 0 0 0 1.69.9H13"/></svg>`,
+    }),
+    [color],
+  );
+  return <Icon icon={icon} size={size} color={color} />;
+}
+
+/**
+ * The project tile: the project's identity color with its icon, emoji or initial. Without a
+ * project, the dashed folder and no color.
+ */
 export function ProjectTile({
   viewKey,
   name,
@@ -442,6 +462,7 @@ export function ProjectTile({
   size: number;
 }) {
   const { colors, preferences } = useSidebar();
+  if (viewKey === NO_PROJECT) return <NoProjectIcon size={size} />;
   return (
     <Tile
       color={colors.project(viewKey)}

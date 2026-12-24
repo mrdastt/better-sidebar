@@ -1,6 +1,7 @@
 import { defineAgentTool, type AgentToolResult } from "@getpaseo/plugin/server";
 import type { z } from "zod";
 import type { AgentAction, AgentPermissions, LayoutValues } from "../shared/preferences";
+import { NO_PROJECT, NO_PROJECT_NAME } from "../shared/no-project";
 import type { PaseoApi } from "./labels";
 import { layoutPath, paseoHome, readHostId, writeLayout } from "./layout-file";
 import {
@@ -31,7 +32,7 @@ const text = (message: string): AgentToolResult => ({ text: message });
 const error = (message: string): AgentToolResult => ({ text: message, isError: true });
 
 /** This machine's projects and workspaces, with the keys the sidebar uses for them. */
-async function readFacts(paseo: PaseoApi, hostId: string): Promise<Facts> {
+export async function readFacts(paseo: PaseoApi, hostId: string): Promise<Facts> {
   const { projects: listed } = await paseo.projects.list();
   const counts = new Map<string, number>();
   for (const project of listed)
@@ -46,12 +47,14 @@ async function readFacts(paseo: PaseoApi, hostId: string): Promise<Facts> {
       workspaces: [],
     });
   }
+  const loose: ProjectFact = { projectId: null, viewKey: NO_PROJECT, name: NO_PROJECT_NAME, workspaces: [] };
   let cursor: string | undefined;
   for (;;) {
     const page = await paseo.workspaces.list({ page: { limit: PAGE, cursor } });
     for (const entry of page.entries) {
       if (entry.archivingAt || entry.internal) continue;
-      byId.get(entry.projectId)?.workspaces.push({
+      const project = entry.projectId === null ? loose : byId.get(entry.projectId);
+      project?.workspaces.push({
         id: entry.id,
         name: entry.title ?? entry.name,
         pinned: Boolean(entry.pinnedAt),
@@ -61,7 +64,7 @@ async function readFacts(paseo: PaseoApi, hostId: string): Promise<Facts> {
     if (!page.pageInfo.hasMore || !page.pageInfo.nextCursor) break;
     cursor = page.pageInfo.nextCursor;
   }
-  return { hostId, projects: [...byId.values()] };
+  return { hostId, projects: [...(loose.workspaces.length > 0 ? [loose] : []), ...byId.values()] };
 }
 
 /**

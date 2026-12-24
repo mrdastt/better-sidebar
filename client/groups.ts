@@ -9,6 +9,7 @@ import {
   type Nesting,
   type Space,
 } from "../shared/preferences";
+import { NO_PROJECT } from "../shared/no-project";
 import {
   keys,
   projectBlock,
@@ -71,6 +72,10 @@ export type Entry<P extends Item, T extends RowItem> =
     }
   | { type: "row"; key: string; orderKey: string; row: T; tagHost: boolean }
   | { type: "chat"; key: string; orderKey: string; chat: ChatItem; tagHost: boolean };
+
+/** Whether an entry is the "No project" heading. */
+export const isNoProject = (entry: { type: string; block?: { viewKey: string } }) =>
+  entry.block?.viewKey === NO_PROJECT;
 
 /** The workspaces an entry stands for. */
 const entryRowKeys = <P extends Item, T extends RowItem>(entry: Entry<P, T>): string[] =>
@@ -353,7 +358,8 @@ export function buildTree<P extends Item, T extends RowItem>(
     return {
       type: "project",
       block: projectBlock(viewKey, hostId, refs, items, facts, state, options.scope),
-      single: singleRows && items.length === 1 ? items[0] : null,
+      // "No project" stays a heading: alone, a row would not say what it is.
+      single: singleRows && viewKey !== NO_PROJECT && items.length === 1 ? items[0] : null,
       items,
       orderKey:
         options.orderKey ??
@@ -401,13 +407,15 @@ export function buildTree<P extends Item, T extends RowItem>(
       });
     }
     // Projects are in name order until the list is dragged or given a sort.
-    return withSubProjects(
+    const ordered = withSubProjects(
       orderItems(entries, listKeys.projects(hostId), ordering, {
         keyOf: (entry) => entry.orderKey,
         rowKeysOf: entryRowKeys,
         fallback: "manual",
       }),
     );
+    // "No project" is always first, whatever the order.
+    return [...ordered.filter(isNoProject), ...ordered.filter((entry) => !isNoProject(entry))];
   };
 
   const heading = (

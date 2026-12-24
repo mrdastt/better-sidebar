@@ -530,6 +530,11 @@ const layoutFields = {
    * created after it are pinned (client/auto-pin.ts). Shared, as Paseo's pins themselves are.
    */
   autoPinSince: z.string().nullable().catch(null).default(null),
+  /**
+   * "Pin new chats with no project": the same for workspaces without a project. Absent until it
+   * is set by hand; until then it follows `autoPinSince` (`autoPinTimes`).
+   */
+  autoPinNoProjectSince: z.string().nullable().optional().catch(undefined),
   // Stock has no divider between Pinned and Workspaces.
   pinnedDivider: z.enum(DIVIDERS).catch("none").default("none"),
   /** The Older fold feature: workspaces idle for more than this many days fold away. */
@@ -652,6 +657,22 @@ const layoutSchema = z
   .transform(jsonSafe);
 export type LayoutValues = z.output<typeof layoutSchema>;
 export const DEFAULT_LAYOUT: LayoutValues = layoutSchema.parse({});
+
+/** When each automatic pin switch was turned on, or null when it is off. */
+export interface AutoPinTimes {
+  /** For workspaces in a project. */
+  project: string | null;
+  /** For workspaces without one. */
+  noProject: string | null;
+}
+
+/** The two automatic pin switches as they work now: the second follows the first until it is set. */
+export function autoPinTimes(
+  values: Pick<LayoutValues, "autoPinSince" | "autoPinNoProjectSince">,
+): AutoPinTimes {
+  const { autoPinSince: project, autoPinNoProjectSince: noProject } = values;
+  return { project, noProject: noProject === undefined ? project : noProject };
+}
 
 /** The keys stored in the shared layout; everything else stays on the device. */
 const LAYOUT_KEYS = Object.keys(layoutFields) as (keyof typeof layoutFields)[];
