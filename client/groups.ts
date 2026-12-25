@@ -429,6 +429,7 @@ export function buildTree<P extends Item, T extends RowItem>(
       if (seen.has(id)) continue;
       seen.add(id);
       const entry = projectEntry(viewKey, blockHost, {
+        // loop-ok: `projectEntry` calls it at once.
         skip: (row) => (groupOnly && claimedRows.has(row.key)) || !inSpace(row, viewKey),
         tag: multiHost && hostId === null,
       });
@@ -480,6 +481,7 @@ export function buildTree<P extends Item, T extends RowItem>(
         const entry = projectEntry(ref.viewKey, ref.hostId, {
           // Workspaces filed on their own sit where they were put.
           // Ones with a space of their own show there.
+          // loop-ok: `projectEntry` calls it at once.
           skip: (row) => (groupOnly && ownRows.has(row.key)) || !inSpace(row, ref.viewKey),
           scope: `group:${group.id}`,
           tag: multiHost && hostId === null,

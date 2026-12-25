@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+- Fixed: in the iOS and Android apps, when several new chats were pinned at once and one failed, that one was not tried again.
+- Fixed: in the iOS and Android apps, every Space command did the same as the last one in the list.
+
 ## 0.11.0
 
 - Fixed: a change made right after another could be lost, and a save that failed was not tried again. The sidebar now saves every change in order and says when one is still waiting.

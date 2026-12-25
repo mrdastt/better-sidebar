@@ -32,16 +32,17 @@ export function registerShortcuts(client: Client, deps: { send(command: SpaceCom
   const cleanups: PluginCleanup[] = [];
   const actions = typeof client.addAction === "function" && typeof client.addKeybinding === "function";
   try {
-    for (const entry of SPACE_ACTIONS) {
+    // Not a loop: in the phone apps every command would do what the last one does.
+    SPACE_ACTIONS.forEach((entry) => {
       const run = () => deps.send(entry.command);
       if (!actions) {
         cleanups.push(client.addCommandCenterItem({ id: entry.id, title: entry.title, icon: "Layers", keywords: KEYWORDS, context: "global", onSelect: run }));
-        continue;
+        return;
       }
       cleanups.push(client.addAction!({ id: entry.id, title: entry.title, icon: "Layers", context: "global", run }));
       cleanups.push(client.addCommandCenterItem({ id: entry.id, action: entry.id, keywords: KEYWORDS }));
       if ("combo" in entry) cleanups.push(client.addKeybinding!({ action: entry.id, combo: entry.combo }));
-    }
+    });
     // Paseo 0.21 lets a plugin pick the sidebar; an older app has no `sidebarView`, so no row.
     const view = client.sidebarView;
     if (actions && view && typeof view.toggle === "function") {

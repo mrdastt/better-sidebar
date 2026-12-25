@@ -71,10 +71,11 @@ export function AutoPinWatch({ since }: { since: AutoPinTimes }) {
       const [workspaceKey, background, skip, child] = JSON.parse(group.key) as [string, boolean, boolean, boolean];
       return { workspaceKey, background, skip, child };
     });
-    for (const key of autoPinPicks(workspaces, chats, { project, noProject }, Date.now(), seen.current)) {
+    // Not a loop: in the phone apps every failed pin would name the last key.
+    autoPinPicks(workspaces, chats, { project, noProject }, Date.now(), seen.current).forEach((key) => {
       const ref = refs.get(key);
       if (ref) void paseo.workspaces.ref(ref).setPinned(true).catch(() => seen.current.delete(key));
-    }
+    });
   }, [workspaceGroups, chatGroups, project, noProject, paseo]);
   return null;
 }
