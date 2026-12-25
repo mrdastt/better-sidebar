@@ -20,6 +20,7 @@ import {
   GROUP_TILE_OPTIONS,
   GUIDE_OPTIONS,
   STATUS_DISPLAY_OPTIONS,
+  STATUS_LINE_OPTIONS,
   TIME_FORMAT_OPTIONS,
   TITLE_OPTIONS,
 } from "./options";
@@ -123,6 +124,13 @@ export function RowsSection({ preferences, theme, touch }: { preferences: Prefer
           value={appearance.marks}
           options={MARK_STYLE_OPTIONS}
           onValueChange={set.appearance("marks")}
+        />
+        <SettingsSelect
+          label="Status line"
+          hint="What a chat is doing, under its row: only the icon in color, or the text too."
+          value={appearance.statusLine}
+          options={STATUS_LINE_OPTIONS}
+          onValueChange={set.appearance("statusLine")}
         />
         <SettingsSelect
           label="Chat rows"

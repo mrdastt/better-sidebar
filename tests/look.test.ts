@@ -68,6 +68,15 @@ describe("look settings", () => {
     assert.equal(parse({}).statusDisplay, "dot");
   });
 
+  it("colors only the status line's icon until all in color is chosen", () => {
+    assert.equal(parse({}).appearance.statusLine, "icon");
+    // Stored before the setting existed, and by a newer version with a choice this one doesn't know.
+    assert.equal(parse({ appearance: { size: 100, marks: "filled" } }).appearance.statusLine, "icon");
+    const damaged = parse({ appearance: { size: 110, statusLine: "rainbow" } }).appearance;
+    assert.deepEqual([damaged.statusLine, damaged.size], ["icon", 110]);
+    assert.equal(parse({ appearance: { statusLine: "all" } }).appearance.statusLine, "all");
+  });
+
   it("cleans a group's icon without losing the group", () => {
     const next = parse({
       groups: [
@@ -94,7 +103,7 @@ describe("resets", () => {
     labelColors: { reply: "red" },
     groups: [{ id: "g", name: "G", color: "red", icon: "Star", items: [] }],
     spaces: [{ id: "s", name: "S", color: "red", icon: "🚀", groupIds: ["g"], projectKeys: [] }],
-    appearance: { preset: "vivid", density: "compact", tagStyle: "outline", guides: "off" },
+    appearance: { preset: "vivid", density: "compact", tagStyle: "outline", guides: "off", statusLine: "all" },
     statusDisplay: "replace",
     view: "status",
   });
@@ -133,6 +142,8 @@ describe("resets", () => {
     assert.equal(look.appearance.size, 100);
     assert.equal(look.appearance.tagStyle, "outline");
     assert.equal(look.statusDisplay, "dot");
+    assert.equal(look.appearance.statusLine, "icon");
+    assert.equal(labels.appearance.statusLine, "all");
   });
 
   it("resets all four", () => {

@@ -450,7 +450,12 @@ function Row({
                 }
               />
             ) : null}
-            <WorkspaceStatusLine workspace={workspace} away={away} inset={statusInset(variant, projectIcon, metrics)} />
+            <WorkspaceStatusLine
+              workspace={workspace}
+              away={away}
+              selected={selected}
+              inset={statusInset(variant, projectIcon, metrics)}
+            />
           </Pressable>
         </View>
         {menu.open ? (
@@ -483,8 +488,18 @@ const STATUS_ICON = { working: "Activity", waiting: "Clock", done: "Check", stop
  * (`STATUS_KEYS`), drawn as Paseo draws a badge under a row. The row's own label reads it out.
  * Nothing when there is no status.
  */
-function WorkspaceStatusLine({ workspace, away, inset }: { workspace: Workspace; away: boolean; inset: number }) {
-  const { theme, palette, metrics } = useSidebar();
+function WorkspaceStatusLine({
+  workspace,
+  away,
+  selected,
+  inset,
+}: {
+  workspace: Workspace;
+  away: boolean;
+  selected: boolean;
+  inset: number;
+}) {
+  const { theme, palette, metrics, preferences } = useSidebar();
   const status = shownStatus(workspace.metadata, away);
   if (!status) return null;
   const color =
@@ -493,6 +508,7 @@ function WorkspaceStatusLine({ workspace, away, inset }: { workspace: Workspace;
       : status.state === "done"
         ? palette.line.success
         : theme.colors.foregroundMuted;
+  const gray = selected ? palette.mutedOnSelected : theme.colors.foregroundMuted;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0, paddingLeft: inset }}>
       {/* A box of its own: beside a long text the icon would shrink. */}
@@ -503,7 +519,7 @@ function WorkspaceStatusLine({ workspace, away, inset }: { workspace: Workspace;
         numberOfLines={1}
         style={{
           flexShrink: 1,
-          color,
+          color: preferences.values.appearance.statusLine === "all" ? color : gray,
           fontSize: metrics.font.meta,
           lineHeight: metrics.line.meta,
           fontVariant: ["tabular-nums"],

@@ -22,6 +22,8 @@ export interface SidebarPalette {
   word: { success: string; danger: string; warning: string; running: string };
   /** The status line under a row: readable on the open row too, where the marks' colours aren't. */
   line: { running: string; success: string };
+  /** The status line's gray text on the open row; other rows use `foregroundMuted`, too faint there on light themes. */
+  mutedOnSelected: string;
   merged: string;
   /** Text on a solid identity fill, such as a project tile or chip. */
   onIdentity: string;
@@ -209,6 +211,9 @@ export function makePalette(theme: PluginTheme): SidebarPalette {
     line: dark
       ? { running: STOCK_MARKS_DARK.running, success: DARK_DOTS.success }
       : { running: "#2b5b9e", success: "#1b653b" },
+    mutedOnSelected: known?.dark
+      ? colors.foregroundMuted
+      : mixHex(colors.foregroundMuted, colors.foreground, 0.35),
     merged: dark ? "#a890d5" : "#7347af",
     onIdentity: "#ffffff",
     chevron: "#9ca3af",

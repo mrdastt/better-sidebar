@@ -49,6 +49,12 @@ describe("presets", () => {
     }
   });
 
+  it("leave the chosen status line alone", () => {
+    const mine = { ...DEFAULT_PREFERENCES, appearance: { ...DEFAULT_PREFERENCES.appearance, statusLine: "all" as const } };
+    assert.equal(presetChanged(mine), false);
+    for (const preset of LAYOUT_PRESETS) assert.equal(apply(mine, preset, true).appearance.statusLine, "all", preset);
+  });
+
   it("keep each preset's tweaks while another is in use, and forget them on Reset", () => {
     const paseo = apply(DEFAULT_PREFERENCES, "paseo");
     const tweaked = { ...paseo, appearance: { ...paseo.appearance, size: 120 }, features: { ...paseo.features, spaces: true } };

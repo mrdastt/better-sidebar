@@ -100,7 +100,7 @@ Settings > Plugins > BetterSidebar has four pages, with a live preview beside th
 | Page | What is on it |
 |---|---|
 | Sidebar | Presets, view, features, Pinned |
-| Look | Size, one-line rows, status marks, color sets, icons |
+| Look | Size, one-line rows, status marks, status line, color sets, icons |
 | Labels | Label styles, rules, automatic labels |
 | Device | Whether this device keeps its own order or look, what agents may do, resets, About |
 

@@ -10,6 +10,7 @@ import {
   TITLE_SOURCES,
   CHECKS_DISPLAY,
   MARK_STYLES,
+  STATUS_LINES,
   TAG_PLACES,
   CHAT_ROW_LEADS,
   GROUP_TILES,
@@ -55,6 +56,7 @@ export const CHECKS_OPTIONS = options(
   labelled({ iconAndText: "Icon and text", icon: "Icon only", none: "Hidden" }),
 );
 export const MARK_STYLE_OPTIONS = options(MARK_STYLES, labelled({ paseo: "Paseo", filled: "Filled", outline: "Outline" }));
+export const STATUS_LINE_OPTIONS = options(STATUS_LINES, labelled({ icon: "Gray text", all: "All in color" }));
 export const TAG_PLACE_OPTIONS = options(TAG_PLACES, labelled({ below: "Below title", right: "Right side" }));
 export const CHAT_ROW_OPTIONS = options(
   CHAT_ROW_LEADS,

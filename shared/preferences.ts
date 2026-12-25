@@ -91,6 +91,8 @@ export const GUIDES = ["off", "thin", "thick"] as const;
 const ROW_STYLES = ["paseo", "compact"] as const;
 /** Status marks: Paseo's own small dots, solid dots, or hollow rings. */
 export const MARK_STYLES = ["paseo", "filled", "outline"] as const;
+/** The line under a row that says what a chat is doing: only its icon in color, or the text too. */
+export const STATUS_LINES = ["icon", "all"] as const;
 /** Where machine tag, project chip, branch and labels sit: a second line, or right-aligned. */
 export const TAG_PLACES = ["below", "right"] as const;
 /** What a chat row under a workspace leads with. */
@@ -213,6 +215,7 @@ const appearance = z.preprocess(
   /** "compact" is One-line rows (one line per row; branch and labels in the hover card). */
   rowStyle: z.enum(ROW_STYLES).catch("paseo").default("paseo"),
   marks: z.enum(MARK_STYLES).catch("paseo").default("paseo"),
+  statusLine: z.enum(STATUS_LINES).catch("icon").default("icon"),
   tagPlace: z.enum(TAG_PLACES).catch("below").default("below"),
   chatRows: z.enum(CHAT_ROW_LEADS).catch("both").default("both"),
   groupTile: z.enum(GROUP_TILES).catch("stack").default("stack"),
@@ -229,6 +232,7 @@ const APPEARANCE_DEFAULTS: z.output<typeof appearance> = {
   timeFormat: "relative",
   rowStyle: "paseo",
   marks: "paseo",
+  statusLine: "icon",
   tagPlace: "below",
   chatRows: "both",
   groupTile: "stack",

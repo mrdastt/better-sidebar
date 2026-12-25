@@ -240,6 +240,23 @@ describe("status colours", () => {
   });
 });
 
+describe("the status line's gray", () => {
+  it("reads on the open row in light, dark and unknown themes", () => {
+    for (const [surface0, foreground, foregroundMuted, open] of [
+      ["#ffffff", "#1a1a1e", "#71717a", "#d4d4d5"],
+      ["#18181b", "#fafafa", "#a1a1aa", "#272729"],
+      // Unknown themes: the open row is the text color at 15% (light) or 9% (dark) over the surface.
+      ["#fdf6e3", "#073642", "#657b83", "#d8d9cb"],
+      ["#002b36", "#eee8d5", "#839496", "#153c44"],
+    ]) {
+      const { mutedOnSelected } = makePalette({
+        colors: { surface0, foreground, foregroundMuted, border: "#888888", surface1: surface0, surface2: surface0 },
+      } as never);
+      assert.ok(contrast(mutedOnSelected, open) >= 4.5, `${mutedOnSelected} on ${open}`);
+    }
+  });
+});
+
 describe("custom colours", () => {
   it("reads typed hex in short or long form and refuses the rest", () => {
     assert.equal(parseHexColor("#ABC"), "#aabbcc");

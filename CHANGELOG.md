@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- The text of the status line under a row is gray again, with only its icon in color. To color the whole line, choose All in color under Look > Rows > Status line.
+
 ## 0.11.1
 
 - Fixed: in the iOS and Android apps, when several new chats were pinned at once and one failed, that one was not tried again.
