@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { makePalette } from "../palette";
-import type { Preferences } from "../preferences";
+import { SaveRetry, type Preferences } from "../preferences";
 import { makeSample, previewValues, withSampleLabels } from "../sample";
 import { WorkspaceSidebar } from "../sidebar";
 import { SampleProvider } from "../source";
@@ -62,6 +62,7 @@ export function PageWithPreview({
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={{ flexDirection: side ? "row" : "column", alignItems: "flex-start", gap: 20 }}
     >
+      <SaveRetry preferences={preferences} />
       {side || !lead ? null : <View style={{ alignSelf: "stretch" }}>{lead}</View>}
       {side ? settings : preview}
       {side ? preview : settings}

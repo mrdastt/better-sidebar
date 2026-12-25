@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { usePreferences } from "../preferences";
+import { SaveRetry, usePreferences } from "../preferences";
 import { AboutFold } from "./about";
 import { AgentsFold } from "./agents";
 import { ResetSection } from "./resets";
@@ -15,6 +15,7 @@ export function DeviceSettings({ theme }: PluginSurfaceProps) {
   if (preferences.loading) return null;
   return (
     <View style={{ gap: 16 }}>
+      <SaveRetry preferences={preferences} />
       <SettingsSection title="This device">
         <SettingsCard>
           <SettingsSwitch

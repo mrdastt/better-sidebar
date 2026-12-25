@@ -9,7 +9,7 @@ import { QUICK_INDICATOR, STATUS_LABEL, quickCount, toggled } from "./model";
 import { Chevron, FadeIn, Fold, hoverTransition } from "./motion";
 import { useToggleExpanded } from "./ui-state";
 import { prefersReducedMotion } from "./web";
-import { duration, easing, TYPE } from "./ui/tokens";
+import { duration, easing, radius } from "./ui/tokens";
 import { QUICK_FILTERS, type QuickFilter } from "../shared/preferences";
 
 const still = prefersReducedMotion();
@@ -102,13 +102,13 @@ function StatusChip({
       onHoverIn={hover.onHoverIn}
       onHoverOut={hover.onHoverOut}
       style={{
-        height: 18,
+        height: metrics.line.meta + 2,
         flexDirection: "row",
         alignItems: "center",
         gap: 4,
         paddingLeft: 5,
         paddingRight: 6,
-        borderRadius: 9,
+        borderRadius: radius.pill,
         backgroundColor: on || hover.hovered ? palette.selected : palette.tagFill,
         ...hoverTransition,
       }}
@@ -174,7 +174,7 @@ export function OlderFold<T>({
             flex: 1,
             color: hover.hovered ? theme.colors.foreground : theme.colors.foregroundMuted,
             fontSize: metrics.font.meta + 1,
-            lineHeight: TYPE.row.line,
+            lineHeight: metrics.line.row,
           }}
         >
           Older

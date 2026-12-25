@@ -1,8 +1,9 @@
+import type { LabelRule } from "./labels";
 import { refKey, type Group, type GroupRef, type Space } from "./preferences";
 
-/** Group editing shared by the sidebar and the agent tools. Pure functions from plain data. */
+/** Group and rule editing shared by the sidebar and the agent tools. Pure functions from plain data. */
 
-/** A new random id that no group or space uses; two devices rarely pick the same one. */
+/** A new random id that nothing in `taken` uses; two devices rarely pick the same one. */
 export function newId(
   taken: readonly { id: string }[],
   prefix: string,
@@ -12,6 +13,12 @@ export function newId(
     const id = `${prefix}${random().toString(36).slice(2, 8)}`;
     if (!taken.some((item) => item.id === id)) return id;
   }
+}
+
+/** A change that adds a rule. Its id is made here: the change runs again when a save's answer is lost. */
+export function addRule(rule: Omit<LabelRule, "id">): (rules: readonly LabelRule[]) => LabelRule[] {
+  const id = newId([], "r");
+  return (rules) => [...rules, { id, ...rule }];
 }
 
 /** The groups after moving an item into `groupId` (or out of every group when null). */

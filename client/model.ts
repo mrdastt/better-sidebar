@@ -1,3 +1,4 @@
+import { labelKey } from "../shared/labels";
 import { RAISED_AT_KEY, RAISED_FRESH_MS, RAISED_KEY, STATUS_KEYS } from "../shared/plugin-keys";
 import { menu } from "./ui/tokens";
 import type {
@@ -100,11 +101,12 @@ export function raisedState(metadata: Readonly<Record<string, unknown>> | undefi
 }
 
 /** What a chat in a workspace says it is doing, written by a plugin. */
-export interface StatusLine {
+interface StatusLine {
   text: string;
   step: number | null;
   of: number | null;
-  state: "working" | "done" | "stopped";
+  /** Waiting: its turn ended and it waits for work it started, such as a worker chat. */
+  state: "working" | "waiting" | "done" | "stopped";
 }
 
 const STATUS_STATES = new Set(["working", "done", "stopped"]);
@@ -124,12 +126,40 @@ function readStatus(written: unknown): StatusLine | null {
   if (!value || typeof value !== "object" || typeof value.text !== "string" || !value.text.trim()) return null;
   if (!STATUS_STATES.has(value.state as string)) return null;
   const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n > 0 ? n : null);
-  return { text: value.text.trim(), step: count(value.step), of: count(value.of), state: value.state as StatusLine["state"] };
+  const waiting = value.state === "working" && count(value.waitingOn) !== null;
+  const state = waiting ? "waiting" : (value.state as StatusLine["state"]);
+  return { text: value.text.trim(), step: count(value.step), of: count(value.of), state };
 }
 
-/** "3/5" while a chat works through counted steps, else "". */
-export function statusStep(status: StatusLine): string {
-  return status.state === "working" && status.step && status.of ? `${Math.min(status.step, status.of)}/${status.of}` : "";
+/** The line as drawn: "3/5 Running tests" while it works through counted steps. */
+export function statusText({ state, text, step, of }: StatusLine): string {
+  if (state === "waiting") return `Waiting · ${text}`;
+  return state === "working" && step && of ? `${Math.min(step, of)}/${of} ${text}` : text;
+}
+
+const STATUS_STATE_WORD = { working: "Working", waiting: "Waiting", done: "Done", stopped: "Stopped" } as const;
+
+/** The line as read out: "Working: Running tests, step 3 of 5". */
+function statusSpoken({ state, text, step, of }: StatusLine): string {
+  const steps = state === "working" && step && of ? `, step ${Math.min(step, of)} of ${of}` : "";
+  return `${STATUS_STATE_WORD[state]}: ${text}${steps}`;
+}
+
+/** The status line a row shows: nobody knows whether a machine that is away still works. */
+export function shownStatus(metadata: Workspace["metadata"], away: boolean): StatusLine | null {
+  const status = statusLine(metadata);
+  return away && status?.state === "working" ? null : status;
+}
+
+/** What a row is called: its name, its status word and its status line. */
+export function rowLabel(workspace: Pick<Workspace, "name" | "indicator" | "metadata">, away = false): string {
+  const status = shownStatus(workspace.metadata, away);
+  return [
+    workspace.name,
+    INDICATOR_WORD[knownIndicator(workspace.indicator)],
+    ...(status ? [statusSpoken(status)] : []),
+    ...(away ? ["machine offline"] : []),
+  ].join(", ");
 }
 
 /**
@@ -228,9 +258,12 @@ export function displayTitle(workspace: Workspace, source: TitleSource): string 
   return workspace.name;
 }
 
-const workspaceKey = (workspace: Workspace) => `${workspace.hostId}:${workspace.id}`;
+/** What sorting a workspace reads. */
+export type SortFacts = Pick<Workspace, "hostId" | "id" | "createdAt" | "lastPromptAt" | "pinnedAt">;
+
+const workspaceKey = (workspace: SortFacts) => `${workspace.hostId}:${workspace.id}`;
 const time = (value: string | null) => (value ? Date.parse(value) || 0 : 0);
-const byKey = (a: Workspace, b: Workspace) => workspaceKey(a).localeCompare(workspaceKey(b));
+const byKey = (a: SortFacts, b: SortFacts) => workspaceKey(a).localeCompare(workspaceKey(b));
 
 /** "violet" reads "Violet". */
 export const capitalize = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
@@ -244,12 +277,12 @@ export const compareNames = (a: string, b: string) =>
  */
 export function compareWorkspaces(sort: Sort) {
   if (sort === "lastPrompt")
-    return (a: Workspace, b: Workspace) =>
+    return (a: SortFacts, b: SortFacts) =>
       time(b.lastPromptAt ?? b.createdAt) - time(a.lastPromptAt ?? a.createdAt) || byKey(a, b);
-  return (a: Workspace, b: Workspace) => time(b.createdAt) - time(a.createdAt) || byKey(a, b);
+  return (a: SortFacts, b: SortFacts) => time(b.createdAt) - time(a.createdAt) || byKey(a, b);
 }
 
-export const comparePinned = (a: Workspace, b: Workspace) =>
+export const comparePinned = (a: SortFacts, b: SortFacts) =>
   (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? "") || byKey(a, b);
 
 /** Rows inside a status group: most recent status change first. */
@@ -307,9 +340,6 @@ export function quickCount(quick: QuickFilter, counts: ReadonlyMap<string, numbe
   for (const [indicator, count] of counts) if (quickMatches(quick, indicator)) total += count;
   return total;
 }
-
-import { labelKey } from "../shared/labels";
-
 export { labelKey };
 
 /** Whether a workspace passes the visibility filters; `viewKey` is its project's view key. */
@@ -401,7 +431,6 @@ export function formatTime(at: string | null, now: number, format: TimeFormat): 
   return `${pad(then.getHours())}:${pad(then.getMinutes())}`;
 }
 
-/** `950`, `1.2k`, `3m`: compact, one decimal at most. */
 /**
  * A chat's usage for the hover card, from the raw agent snapshot (`lastUsage`, `lastError`).
  * Providers send partial usage: mid-turn updates carry only the context window, so a field that

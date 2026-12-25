@@ -354,7 +354,7 @@ function HostGroup({ shared }: { shared: Shared }) {
       compareNames(a.label, b.label),
   );
   return (
-    <Group title="Hosts" count={ordered.length} initiallyOpen shared={shared}>
+    <Group title="Machines" count={ordered.length} initiallyOpen shared={shared}>
       {ordered.map((host) => (
         <HostLine
           key={host.serverId}

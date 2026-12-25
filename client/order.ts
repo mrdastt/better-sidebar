@@ -1,7 +1,7 @@
-import type { Group, ListSort, MachineOrder, Sort } from "../shared/preferences";
+import type { Group, ListSort, MachineOrder, SidebarPreferences, Sort } from "../shared/preferences";
 import type { CompareHosts } from "./layout";
 import { compareNames } from "./model";
-import { listKeys, writeOrder } from "../shared/order-keys";
+import { listKeys, refill, writeOrder, type WholeList } from "../shared/order-keys";
 import { refKey } from "../shared/preferences";
 
 /**
@@ -114,20 +114,20 @@ export function placeBefore(keys: readonly string[], key: string, before: string
 /**
  * A group's items after the ones the list shows (`visible`, as ref keys) take a new order. The
  * places they held are refilled in that order; items the list does not show stay where they are.
+ * With `moved`, only that one takes a new place among the items the group holds by now.
  */
 export function reorderGroupItems(
   groups: readonly Group[],
   groupId: string,
   visible: readonly string[],
+  moved?: string,
 ): Group[] {
-  const shown = new Set(visible);
   return groups.map((group) => {
     if (group.id !== groupId) return group;
-    const queue = visible.map((key) => group.items.find((item) => refKey(item) === key));
-    const refill = queue.filter((item) => item !== undefined);
-    let next = 0;
-    const items = group.items.map((item) => (shown.has(refKey(item)) ? refill[next++] : item));
-    return { ...group, items };
+    const items = new Map(group.items.map((item) => [refKey(item), item]));
+    if (moved !== undefined && !items.has(moved)) return group;
+    const keys = refill([...items.keys()], visible.filter((key) => items.has(key)), moved);
+    return { ...group, items: keys.map((key) => items.get(key)!) };
   });
 }
 
@@ -147,6 +147,31 @@ export function sortedDrop(
   const to = keys.indexOf(over);
   if (from === -1 || to === -1 || from === to) return null;
   return { before: from < to ? (keys[to + 1] ?? null) : over };
+}
+
+/**
+ * What `writeOrder` saves after a drop that shows `shown`. The open row may be drawn first though
+ * its place is further down (`hoisted`): it goes back to its place, unless it is the one that
+ * was dragged.
+ */
+export function droppedOrder(
+  shown: readonly string[],
+  moved: string,
+  hoisted: string | undefined,
+  list: Pick<WholeList, "all" | "gone">,
+): { keys: readonly string[]; whole: WholeList } {
+  if (hoisted === moved) return { keys: shown, whole: { ...list, moved, away: true } };
+  return { keys: shown.filter((key) => key !== hoisted), whole: { ...list, moved } };
+}
+
+/** Whether a list is in hand order in these values. Only a project's rows follow the Display menu's Sort. */
+export function byHand(
+  values: Pick<SidebarPreferences, "sorts" | "sort" | "machineOrder">,
+  listKey: string,
+): boolean {
+  if (listKey === listKeys.machines) return values.machineOrder === "manual";
+  const fallback = listKey.startsWith(listKeys.rows("")) ? undefined : "manual";
+  return resolveSort({ sorts: values.sorts, globalSort: values.sort }, listKey, fallback) === "manual";
 }
 
 export { listKeys, writeOrder };

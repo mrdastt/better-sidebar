@@ -15,7 +15,7 @@ import { placesOf } from "./places";
 import { useWorkspaces } from "./source";
 
 /** What a menu can move to a Space: the item, and the workspace it is (or, for a chat, lives in). */
-export interface MoveItem {
+interface MoveItem {
   item: SpaceItem;
   workspace?: WorkspaceRef;
 }

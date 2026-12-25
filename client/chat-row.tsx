@@ -7,17 +7,18 @@ import { useHover, useLive, useSidebar } from "./context";
 import { BrokenRow, IconButton } from "./controls";
 import { useDragHandle } from "./drag";
 import { hoverTransition } from "./motion";
-import type { ChatItem } from "./groups";
-import { ProjectTile, StatusIndicator, StatusWordText } from "./indicators";
+import { chatKey, type ChatItem } from "./groups";
+import { AwayScope, ProjectTile, StatusIndicator, StatusWordText } from "./indicators";
 import { useNow } from "./clock";
 import { capitalize, chatState, formatTime, sameSnapshot } from "./model";
 import { RowBoundary } from "./row-boundary";
 import { ProjectTag } from "./row-items";
 import { MachineTag } from "./sections";
 import { ChatMenu } from "./row-menu";
+import { useAway } from "./runtime";
 import { useMenu } from "./ui-state";
 import { useAgent, useWorkspace } from "./source";
-import { TYPE } from "./ui/tokens";
+import { AWAY_OPACITY } from "./ui/tokens";
 
 
 /**
@@ -41,7 +42,9 @@ export const ChatRow = memo(function ChatRow({
   if (!agent) return null;
   return (
     <RowBoundary data={agent} fallback={<BrokenRow name={agent.title?.trim() || capitalize(agent.provider)} />}>
-      <Row chat={chat} agent={agent} tagHost={tagHost} nested={nested} inbox={inbox} />
+      <AwayScope hosts={[chat.hostId]}>
+        <Row chat={chat} agent={agent} tagHost={tagHost} nested={nested} inbox={inbox} />
+      </AwayScope>
     </RowBoundary>
   );
 });
@@ -79,9 +82,10 @@ function Row({
   const handle = useDragHandle();
   const menu = useMenu(`${inbox}chat:${chat.key}`);
   const [pressed, setPressed] = useState(false);
-  const waiting = useLive((live) => live.waiting.has(agent.id));
+  const waiting = useLive((live) => live.waiting.has(chatKey(chat.hostId, chat.id)));
   useLive((live) => live.raisedExpired);
   const state = chatState(agent, waiting);
+  const away = useAway([chat.hostId]);
   const title = agent.title?.trim() || capitalize(agent.provider);
   const selected = useLive((state) => state.activeAgent === chat.key);
   const hovered = pointer && (hover.hovered || menu.open);
@@ -109,7 +113,7 @@ function Row({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${title}, ${state.word}`}
+          accessibilityLabel={`${title}, ${state.word}${away ? ", machine offline" : ""}`}
           accessibilityState={{ selected }}
           onPress={readOnly ? undefined : open}
           {...(readOnly ? {} : menu.contextMenu)}
@@ -124,6 +128,7 @@ function Row({
             paddingRight: metrics.paseo ? 12 : 8,
             borderRadius: metrics.rowRadius,
             gap: 4,
+            opacity: away ? AWAY_OPACITY : 1,
             justifyContent: "center",
             backgroundColor: pressed || selected || hovered || menu.open ? backdrop : "transparent",
             ...hoverTransition,
@@ -139,12 +144,12 @@ function Row({
               />
             ) : null}
             {nested && lead !== "mark" ? (
-              <View style={{ height: 20, width: lead === "icon" ? metrics.slot : undefined, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ height: metrics.line.row, width: lead === "icon" ? metrics.slot : undefined, alignItems: "center", justifyContent: "center" }}>
                 <ProviderIcon provider={agent.provider} hostId={agent.hostId} size={Math.round(metrics.font.chat)} color={palette.extraMuted} />
               </View>
             ) : null}
             {!!inbox && workspace && viewKey ? (
-              <View style={{ height: 20, justifyContent: "center" }}>
+              <View style={{ height: metrics.line.row, justifyContent: "center" }}>
                 <ProjectTile
                   viewKey={viewKey}
                   name={workspace.projectName}
@@ -164,7 +169,7 @@ function Row({
                       ? theme.colors.foreground
                       : palette.text2,
                 fontSize: nested ? metrics.font.chat : metrics.font.row,
-                lineHeight: TYPE.row.line,
+                lineHeight: metrics.line.row,
                 opacity: hovered || nested || !metrics.paseo ? 1 : 0.76,
               }}
             >
@@ -199,8 +204,8 @@ function Row({
                 style={{
                   flexShrink: 1,
                   color: theme.colors.foregroundMuted,
-                  fontSize: TYPE.meta.size,
-                  lineHeight: TYPE.meta.line,
+                  fontSize: metrics.font.meta,
+                  lineHeight: metrics.line.meta,
                 }}
               >
                 {workspace.name}
@@ -225,7 +230,7 @@ function ChatTime({ at }: { at: string }) {
       style={{
         fontSize: metrics.font.meta,
         fontWeight: metrics.paseo ? "400" : "500",
-        lineHeight: TYPE.row.line,
+        lineHeight: metrics.line.row,
         color: palette.extraMuted,
         fontVariant: ["tabular-nums"],
       }}

@@ -9,7 +9,7 @@ import { BrokenRow, CountBadge, Guided, IconButton } from "./controls";
 import { DragItem, DragList, useDragHandle } from "./drag";
 import { hostHeadingHeight, OlderFold, useStickyStyle } from "./extras";
 import { Chevron, Fold, hoverTransition } from "./motion";
-import { IndicatorGlyph, LeadingSlot, ProjectStatusVisual, ProjectTile } from "./indicators";
+import { AwayScope, IndicatorGlyph, LeadingSlot, ProjectStatusVisual, ProjectTile } from "./indicators";
 import { keys, nestRows, type ProjectBlock, type RowList, type StatusSection } from "./layout";
 import { STATUS_LABEL, toggled } from "./model";
 import { isProject, type ProjectItem } from "./no-project";
@@ -22,7 +22,7 @@ import type { ChatItem } from "./groups";
 import { WorkspaceRow, type RowVariant } from "./workspace-row";
 import { useOnline } from "./runtime";
 import { useProjectName } from "./source";
-import { TYPE, radius } from "./ui/tokens";
+import { radius } from "./ui/tokens";
 
 /** Renderers for the list model in client/layout.ts. They draw; they do not decide. */
 
@@ -139,7 +139,7 @@ export function WorkspacesHeading({
           <View>
             <IconButton
               icon="SlidersHorizontal"
-              label={filters > 0 ? `Sidebar menu, ${filters} filters on` : "Sidebar menu"}
+              label={filters > 0 ? `Sidebar menu, ${filters} ${filters === 1 ? "filter" : "filters"} on` : "Sidebar menu"}
               onPress={menu.toggle}
               active={menu.open}
               size={button}
@@ -520,7 +520,7 @@ export function HostGroup({
                 ? {
                     flexShrink: 1,
                     color: theme.colors.foreground,
-                    fontSize: TYPE.body.size,
+                    fontSize: metrics.font.chat,
                     fontWeight: "600",
                   }
                 : {
@@ -537,13 +537,15 @@ export function HostGroup({
           {badge ? null : <OnlineMark hostId={hostId} />}
           <View style={{ flex: 1 }} />
           {collapsed && aggregate && aggregate !== "done" ? (
-            <IndicatorGlyph indicator={aggregate} />
+            <AwayScope hosts={[hostId]}>
+              <IndicatorGlyph indicator={aggregate} />
+            </AwayScope>
           ) : null}
           {showMenu ? null : (
             <Text
               style={{
                 color: palette.extraMuted,
-                fontSize: TYPE.micro.size,
+                fontSize: metrics.font.micro,
                 fontWeight: badge ? "600" : "500",
                 fontVariant: ["tabular-nums"],
               }}
@@ -577,7 +579,7 @@ export function HostGroup({
  * with the machine's icon and name.
  */
 export function MachineTag({ hostId }: { hostId: string }) {
-  const { hosts, palette } = useSidebar();
+  const { hosts, palette, metrics } = useSidebar();
   const color = palette.tagText;
   return (
     <View
@@ -585,7 +587,7 @@ export function MachineTag({ hostId }: { hostId: string }) {
         flexDirection: "row",
         alignItems: "center",
         gap: 4,
-        height: 18,
+        height: metrics.line.meta + 2,
         paddingHorizontal: 6,
         borderRadius: radius.badge,
         backgroundColor: palette.tagFill,
@@ -594,7 +596,7 @@ export function MachineTag({ hostId }: { hostId: string }) {
       }}
     >
       <Icon name={hosts.icon(hostId)} size={11} color={color} />
-      <Text numberOfLines={1} style={{ color, fontSize: TYPE.micro.size, fontWeight: "500", flexShrink: 1 }}>
+      <Text numberOfLines={1} style={{ color, fontSize: metrics.font.micro, fontWeight: "500", flexShrink: 1 }}>
         {hosts.label(hostId)}
       </Text>
     </View>
@@ -632,7 +634,7 @@ function ShowMoreRow({
   expanded: boolean;
   indent: number;
 }) {
-  const { theme, palette, touch } = useSidebar();
+  const { theme, palette, touch, metrics } = useSidebar();
   const hover = useHover();
   const toggleExpanded = useToggleExpanded();
   const color = hover.hovered ? theme.colors.foreground : theme.colors.foregroundMuted;
@@ -659,7 +661,7 @@ function ShowMoreRow({
       <LeadingSlot>
         <Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={12} color={color} />
       </LeadingSlot>
-      <Text style={{ color, fontSize: TYPE.meta.size, lineHeight: TYPE.meta.line }}>
+      <Text style={{ color, fontSize: metrics.font.meta, lineHeight: metrics.line.meta }}>
         {expanded ? "Show less" : `Show more (${hidden})`}
       </Text>
     </Pressable>
@@ -702,7 +704,7 @@ export const RowListView = memo(function RowListView({
     );
   const parentOf = useLive((state) => state.parentOf);
   /** Rows as one drag list; a project's rows can also drop onto a group. */
-  const rowsOf = (all: readonly (WorkspaceRef | ChatItem)[], keys: readonly string[], underHost: boolean) => {
+  const rowsOf = (all: readonly (WorkspaceRef | ChatItem)[], underHost: boolean) => {
     // Tree: workspaces an agent made sit under their parent, and move with it.
     const { top: rows, children } = on.tree
       ? nestRows(all, parentOf)
@@ -719,15 +721,15 @@ export const RowListView = memo(function RowListView({
       );
     };
     return dragKey ? (
-      <DragList listKey={dragKey} keys={keys}>
+      <DragList listKey={dragKey} keys={rows.map((reference) => reference.key)} hoisted={list.hoisted}>
         {rows.map((reference) => (
           <DragItem
             key={reference.key}
             itemKey={reference.key}
             kind="workspace"
-            moveRef={
+            moveRefs={
               variant === "project"
-                ? { kind: "workspace", hostId: reference.hostId, workspaceId: reference.id }
+                ? [{ kind: "workspace", hostId: reference.hostId, workspaceId: reference.id }]
                 : undefined
             }
           >
@@ -750,10 +752,10 @@ export const RowListView = memo(function RowListView({
               collapsed={host.collapsed}
               count={host.total}
             >
-              {rowsOf(host.rows, list.keys, true)}
+              {rowsOf(host.rows, true)}
             </HostGroup>
           ))
-        : rowsOf(list.rows, list.keys, underHost)}
+        : rowsOf(list.rows, underHost)}
       {list.more ? (
         <ShowMoreRow
           listKey={list.key}
@@ -836,7 +838,9 @@ export function ProjectBlockView(props: ProjectBlockProps) {
   const Body = loose ? NoProjectBlock : ProjectBody;
   return (
     <RowBoundary data={block} fallback={<BrokenRow name={name} />}>
-      <Body {...props} name={name} />
+      <AwayScope hosts={block.projects.map((project) => project.hostId)}>
+        <Body {...props} name={name} />
+      </AwayScope>
     </RowBoundary>
   );
 }
@@ -880,7 +884,7 @@ function NoProjectBlock({ block, underHost, tagHost = false, name }: ProjectBloc
         }
         tile={<ProjectTile viewKey={block.viewKey} name={name} size={metrics.tile} />}
         aggregate={block.aggregate}
-        count={block.rows.keys.length}
+        count={block.rows.total}
       />
       <BlockRows block={block} underHost={underHost} />
     </View>
@@ -922,7 +926,7 @@ function ProjectBody({ block, underHost, tagHost = false, name }: ProjectBlockPr
         }
         tile={<ProjectTile viewKey={block.viewKey} name={name} size={metrics.tile} />}
         aggregate={block.aggregate}
-        count={block.rows.keys.length}
+        count={block.rows.total}
         menu={readOnly ? undefined : menu}
         actions={
           readOnly ? undefined : (
@@ -1001,7 +1005,7 @@ export const StatusGroupView = memo(function StatusGroupView({ section }: { sect
         collapsed={section.collapsed}
         leading={glyph}
         tile={glyph}
-        count={section.rows.keys.length}
+        count={section.rows.total}
       />
       <Fold open={!section.collapsed}>
         <RowListView list={section.rows} variant="status" />
@@ -1019,7 +1023,7 @@ export function EmptyCard({
   description: string;
   action?: { label: string; onPress: () => void };
 }) {
-  const { theme } = useSidebar();
+  const { theme, metrics } = useSidebar();
   return (
     <View
       style={{
@@ -1031,8 +1035,8 @@ export function EmptyCard({
         gap: 4,
       }}
     >
-      <Text style={{ color: theme.colors.foreground, fontSize: TYPE.meta.size }}>{title}</Text>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: TYPE.meta.size }}>{description}</Text>
+      <Text style={{ color: theme.colors.foreground, fontSize: metrics.font.meta }}>{title}</Text>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: metrics.font.meta }}>{description}</Text>
       {action ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
           <Pressable
@@ -1045,7 +1049,7 @@ export function EmptyCard({
               backgroundColor: pressed ? theme.colors.border : theme.colors.surface2,
             })}
           >
-            <Text style={{ color: theme.colors.foreground, fontSize: TYPE.meta.size }}>{action.label}</Text>
+            <Text style={{ color: theme.colors.foreground, fontSize: metrics.font.meta }}>{action.label}</Text>
           </Pressable>
         </View>
       ) : null}

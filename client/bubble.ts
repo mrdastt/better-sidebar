@@ -21,7 +21,7 @@ export function bubbleHeight(): number {
   );
 }
 
-export type BubbleSide = "right" | "above" | "below";
+type BubbleSide = "right" | "above" | "below";
 
 export interface Placement {
   side: BubbleSide;

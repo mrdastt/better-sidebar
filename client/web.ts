@@ -20,6 +20,7 @@ interface WebDocument {
 export interface WebEvent {
   key?: string;
   target?: unknown;
+  stopPropagation?: () => void;
 }
 
 export const webDocument = (globalThis as { document?: WebDocument }).document ?? null;
@@ -32,4 +33,24 @@ export const asWebNode = (node: unknown): WebNode | null =>
 export function prefersReducedMotion(): boolean {
   const media = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia;
   return typeof media === "function" && media("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Ignores the click a browser sends for the finger that just lifted: a busy one sends it late, onto
+ * whatever opened under the finger meanwhile. That click, the next press or a moment ends it, as a
+ * screen reader clicks without a press.
+ */
+export function ignoreLiftClick(): void {
+  const drop = (event: WebEvent) => {
+    event.stopPropagation?.();
+    end();
+  };
+  const end = () => {
+    clearTimeout(timer);
+    webDocument?.removeEventListener("click", drop, true);
+    webDocument?.removeEventListener("pointerdown", end, true);
+  };
+  const timer = setTimeout(end, 700);
+  webDocument?.addEventListener("click", drop, true);
+  webDocument?.addEventListener("pointerdown", end, true);
 }

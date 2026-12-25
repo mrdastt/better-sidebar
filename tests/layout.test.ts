@@ -60,7 +60,7 @@ describe("buildRowList", () => {
     assert.equal(list.more, null);
     assert.deepEqual(ids(list.older?.rows ?? []), ids([items[5], ...items.slice(7)]));
     assert.equal(list.older?.open, false);
-    assert.equal(list.keys.length, 10);
+    assert.equal(list.total, 10);
     const open = buildRowList("s", items, state({ groupHosts: false, expanded: new Set(["s|older"]) }), {
       limit: 7,
       isOlder: (item) => older.has(item.key),

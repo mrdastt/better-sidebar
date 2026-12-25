@@ -10,7 +10,7 @@ describe("row metrics", () => {
     assert.equal(rowGap, 2);
     assert.equal(tile, 16);
     assert.equal(mark, 6);
-    assert.deepEqual(font, { row: 14, chat: 13, meta: 12, head: 12 });
+    assert.deepEqual(font, { row: 14, chat: 13, meta: 12, head: 12, micro: 11 });
     assert.deepEqual(line, { row: 20, meta: 16 });
     assert.deepEqual(sizes, {
       rowMinHeight: 36,
@@ -26,12 +26,18 @@ describe("row metrics", () => {
     });
   });
 
-  it("grow text only with Paseo's interface size, as stock does", () => {
-    const big = metricsFor(false, false, 100, 16);
+  it("grow text and its lines with Paseo's interface size, and leave tiles and row heights", () => {
+    const big = metricsFor(false, false, 100, 21);
     assert.equal(big.rowMinHeight, 36);
     assert.equal(big.tile, 16);
-    assert.equal(big.line.row, 20);
-    assert.ok(big.font.row > 14 && big.font.meta > 12);
+    assert.deepEqual(big.font, { row: 21, chat: 19.5, meta: 18, head: 18, micro: 16.5 });
+    assert.deepEqual(big.line, { row: 30, meta: 24 });
+  });
+
+  it("keep stock's lines for smaller text", () => {
+    const small = metricsFor(false, false, 100, 11);
+    assert.ok(small.font.row < 14);
+    assert.deepEqual(small.line, { row: 20, meta: 16 });
   });
 
   it("scale rows, text, tiles and marks together with Size", () => {

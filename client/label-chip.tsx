@@ -52,8 +52,8 @@ function LabelChip({ label, size = "row" }: { label: ResolvedLabel; size?: "row"
   const boxed = label.style === "tag" || label.style === "outline";
   const card = size === "card";
   // Stock draws labels at the second line's size, regular weight.
-  const fontSize = card ? FONT_TINY : stock ? metrics.font.meta : metrics.paseo ? 11 : 10.5;
-  const chipHeight = card ? 14 : 16;
+  const fontSize = card ? FONT_TINY : stock ? metrics.font.meta : metrics.font.micro - (metrics.paseo ? 0 : 0.5);
+  const chipHeight = card ? 14 : metrics.line.meta;
   const textHeight = label.style === "outline" ? chipHeight - 2 : chipHeight;
   return (
     <View

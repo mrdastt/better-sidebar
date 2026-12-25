@@ -230,15 +230,13 @@ export function HoverLayer({
 }
 
 /**
- * The callout: a frosted body (the theme's popover, translucent, blurring behind it on web),
- * a tail of the same surface, and one hairline round both. The app draws a plain card.
+ * The callout: a body in the theme's popover colour, a tail of the same surface, and one hairline round both. The app draws a plain card.
  */
 function Bubble({ shown, phase }: { shown: Shown; phase: BubblePhase }) {
   const { palette } = useSidebar();
   const id = useId();
   const { place } = shown;
-  const { glass, shadow } = hoverCard;
-  const surface = withAlpha(palette.popover, palette.dark ? glass.dark : glass.light);
+  const { shadow } = hoverCard;
   const fade = bubbleFade(phase);
   const portaled = canPortal();
   const body = (
@@ -254,8 +252,7 @@ function Bubble({ shown, phase }: { shown: Shown; phase: BubblePhase }) {
         },
         web
           ? ({
-              backgroundColor: surface,
-              backdropFilter: `blur(${glass.blur}px) saturate(${glass.saturate})`,
+              backgroundColor: palette.popover,
               boxShadow: [shadow.near, shadow.far]
                 .map(
                   (layer) =>
@@ -284,7 +281,7 @@ function Bubble({ shown, phase }: { shown: Shown; phase: BubblePhase }) {
         },
         createElement("path", {
           d: tailPath(place),
-          fill: surface,
+          fill: palette.popover,
         }),
         createElement("path", {
           d: bubblePath(place, 0.5),

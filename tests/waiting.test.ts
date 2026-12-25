@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SETTLE_MS, WaitingAgents, type Timers } from "../server/waiting";
+import { SETTLE_MS, WaitingAgents, type Timers } from "../client/waiting";
+import { chatKey } from "../client/groups";
+import { RuntimeStore } from "../client/runtime-store";
 
 /** A manual clock standing in for setTimeout. */
 function clock() {
@@ -35,9 +37,9 @@ function setup() {
 describe("WaitingAgents", () => {
   it("never shows a request answered within the settle delay", () => {
     const { waiting, advance, pushes } = setup();
-    waiting.request("worker", "r1");
+    waiting.sync("worker", ["r1"]);
     advance(20);
-    waiting.settle("worker", "r1");
+    waiting.sync("worker", []);
     advance(SETTLE_MS * 2);
     assert.deepEqual(waiting.shown(), []);
     assert.deepEqual(pushes, []);
@@ -45,32 +47,50 @@ describe("WaitingAgents", () => {
 
   it("shows a request still open after the delay, and clears it when answered", () => {
     const { waiting, advance, pushes } = setup();
-    waiting.request("chat", "r1");
+    waiting.sync("chat", ["r1"]);
     advance(SETTLE_MS - 1);
+    waiting.sync("chat", ["r1"]); // the chat changed in some other way
     assert.deepEqual(waiting.shown(), []);
     advance(1);
     assert.deepEqual(pushes, [["chat"]]);
-    waiting.settle("chat", "r1");
+    waiting.sync("chat", []);
     assert.deepEqual(pushes, [["chat"], []]);
   });
 
-  it("keeps showing an agent while one of its two requests is open", () => {
+  it("keeps showing a chat while one of its two requests is open", () => {
     const { waiting, advance, pushes } = setup();
-    waiting.request("chat", "r1");
-    waiting.request("chat", "r2");
+    waiting.sync("chat", ["r1", "r2"]);
     advance(SETTLE_MS);
-    waiting.settle("chat", "r1");
+    waiting.sync("chat", ["r2"]);
     assert.deepEqual(waiting.shown(), ["chat"]);
     assert.deepEqual(pushes, [["chat"]]);
-    waiting.settle("chat", null);
+    waiting.sync("chat", []);
     assert.deepEqual(pushes, [["chat"], []]);
   });
+});
 
-  it("drops an unshown request when the turn ends", () => {
-    const { waiting, advance, pushes } = setup();
-    waiting.request("chat", "r1");
-    waiting.settle("chat", null);
+describe("chats waiting for an answer, on every machine", () => {
+  const agent = (id: string, asks: string[]) => ({ id, pendingPermissions: asks.map((ask) => ({ id: ask })) }) as never;
+  const store = () => {
+    const { timers, advance } = clock();
+    return { store: new RuntimeStore(timers), advance };
+  };
+
+  it("tells two machines' chats with the same id apart", () => {
+    const { store: chats, advance } = store();
+    chats.setAgents("one", [agent("a", ["r"])]);
+    chats.setAgents("two", [agent("a", [])]);
     advance(SETTLE_MS);
-    assert.deepEqual(pushes, []);
+    assert.deepEqual([...chats.getWaiting()], [chatKey("one", "a")]);
+  });
+  it("forgets a chat its machine no longer lists, and only that machine's", () => {
+    const { store: chats, advance } = store();
+    chats.setAgents("one", [agent("a", ["r"]), agent("b", ["r"])]);
+    chats.setAgents("two", [agent("c", ["r"])]);
+    advance(SETTLE_MS);
+    chats.keepAgents("one", new Set(["b"]));
+    assert.deepEqual([...chats.getWaiting()], [chatKey("one", "b"), chatKey("two", "c")]);
+    chats.removeAgent("one", "b");
+    assert.deepEqual([...chats.getWaiting()], [chatKey("two", "c")]);
   });
 });

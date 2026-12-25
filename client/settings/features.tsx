@@ -50,7 +50,7 @@ const SECTIONS: { title: string; rows: FeatureRow[] }[] = [
     title: "Extras",
     rows: [
       { feature: "inbox", label: "Inbox strip", description: "A strip at the top with the workspaces and chats that need you." },
-      { feature: "statusChips", label: "Status chips", description: "Counts of running, waiting and failed work by the Workspaces heading; press one to filter." },
+      { feature: "statusChips", label: "Status chips", description: "Counts of running, needs you and failed work by the Workspaces heading; press one to filter." },
       { feature: "olderFold", label: "Older fold", description: "Folds a project's idle workspaces older than the chosen age into one line." },
       { feature: "stickyHeaders", label: "Sticky headers", description: "Machine, group and project headings stay at the top while their rows scroll." },
     ],
@@ -324,8 +324,9 @@ export function Segmented<Value extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
             accessibilityLabel={option.label}
+            disabled={disabled}
             onPress={() => onChange(option.value)}
             style={{
               minHeight: touch ? 40 : 22,

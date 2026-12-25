@@ -6,13 +6,14 @@ import { makeColors } from "./colors";
 import { metricsFor } from "./ui/metrics";
 import { useInterfaceSize } from "./ui/use-interface-size";
 import { SidebarSkeleton } from "./ui/Skeleton";
-import { phoneBarGap, phoneFloatingClearance, phoneFloatingControls } from "./ui/tokens";
+import { phoneBarGap, phoneFloatingControls, phoneFloatingScrim } from "./ui/tokens";
 import {
   LiveStore,
   makeHostDirectory,
   SidebarContextProvider,
   type LiveState,
   type SidebarContextValue,
+  type WholeLists,
 } from "./context";
 import { DisplayMenu } from "./display-menu";
 import { HoverLayer } from "./floating";
@@ -40,6 +41,7 @@ import {
   statusWithChats,
   treeDisclosures,
   treeIsEmpty,
+  wholeList,
 } from "./groups";
 import {
   buildPinned,
@@ -54,7 +56,7 @@ import { listKeys, machineComparer, orderItems, PINNED_SORT, type OrderState } f
 import { filterCount, quickMatches, WORKSPACE_LIMIT, type WorkspaceIndicator } from "./model";
 import { makePalette } from "./palette";
 import { autoPinTimes, lastWorkspaceSettings } from "../shared/preferences";
-import { LayoutRefresh, usePreferences, type Preferences } from "./preferences";
+import { LayoutRefresh, SaveRetry, usePreferences, type Preferences } from "./preferences";
 import { chatsInSpace, chatsUnder, inboxInSpace, placesOf } from "./places";
 import { useProjectOrder, useSidebarData, type SidebarData } from "./queries";
 import { AutoPinWatch } from "./auto-pin-watch";
@@ -74,6 +76,12 @@ import { UiStateProvider, useExpanded, useMenu, useSelection } from "./ui-state"
 
 /** Rows, headings and menus are not text: a press or right-click never selects them (web). */
 const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none" } as object) : null;
+
+/**
+ * On web a row held at the bottom edge must not make the list longer, or it scrolls on for ever.
+ * Not "hidden": the sticky headings would stick to the content instead of the list.
+ */
+const CLIPPED = Platform.OS === "web" ? ({ overflow: "clip", minHeight: "100%" } as object) : null;
 
 /**
  * The registered sidebar view: queries → list model → renderers. Nothing renders until the
@@ -111,9 +119,10 @@ function SidebarWith({
   if (preferences.loading) return <SidebarSkeleton theme={view.theme} />;
   const autoPin = autoPinTimes(preferences.values);
   return (
-    <RuntimeProvider watchAgents={!readOnly && preferences.values.appearance.hoverCard}>
+    <RuntimeProvider watchAgents={!readOnly}>
       <UiStateProvider>
         {readOnly ? null : <LayoutRefresh />}
+        {readOnly ? null : <SaveRetry preferences={preferences} />}
         {readOnly || !(autoPin.project || autoPin.noProject) ? null : <AutoPinWatch since={autoPin} />}
         <SidebarContent
           view={view}
@@ -170,7 +179,7 @@ function SidebarContent({
   );
   const pointer = view.layout.platform === "web" && !view.layout.compact;
   // Paseo 0.21's phone sidebar floats its controls over the list; an app that passes
-  // `theme.fontSize` (new in 0.21, absent from the 0.20.3 kit's type) has them.
+  // `theme.fontSize` (new in 0.21) has them.
   const floatingControls = view.layout.compact && "fontSize" in view.theme;
   const spacesBar = values.features.spaces && values.spaces.length > 0 && values.spacesBar !== "off";
   const { selecting } = useSelection();
@@ -187,8 +196,8 @@ function SidebarContent({
       ? phoneFloatingControls[shell]
       : Math.max(0, viewBottom - (windowHeight - phoneFloatingControls[shell]));
   const footClearance = floatingControls ? underControls + phoneBarGap : 0;
-  const listEnd = floatingControls && !footBars ? phoneFloatingClearance[shell] : 16;
-  const uiSize = useInterfaceSize();
+  const listEnd = floatingControls && !footBars && underControls > 0 ? underControls + phoneFloatingScrim : 16;
+  const uiSize = useInterfaceSize(view.theme.fontSize?.base);
   const metrics = useMemo(
     () => metricsFor(!pointer, appearance.rowStyle === "compact", appearance.size, uiSize),
     [pointer, appearance.rowStyle, appearance.size, uiSize],
@@ -202,6 +211,12 @@ function SidebarContent({
     openAgent: (ref) => viewRef.current.navigation.openAgent(ref),
     openTerminal: (ref) => viewRef.current.navigation.openTerminal(ref),
     openProject: (ref) => viewRef.current.navigation.openProject(ref),
+  }));
+  // Set further down, once the lists are known.
+  const listsRef = useRef<WholeLists>({ all: () => [], gone: () => false });
+  const [lists] = useState<WholeLists>(() => ({
+    all: (listKey) => listsRef.current.all(listKey),
+    gone: (key) => listsRef.current.gone(key),
   }));
   const space = currentSpace(values.spaces, on.activeSpace);
   const places = useMemo(() => placesOf(values.spaces, values.groups), [values.spaces, values.groups]);
@@ -225,6 +240,7 @@ function SidebarContent({
     () => ({
       navigation,
       live,
+      lists,
       theme: view.theme,
       palette,
       touch: !pointer,
@@ -241,6 +257,7 @@ function SidebarContent({
     [
       navigation,
       live,
+      lists,
       on,
       view.theme,
       palette,
@@ -340,31 +357,41 @@ function SidebarContent({
       ),
     [pinnedShown, on.headings, ordering, state, values.pinnedGrouping],
   );
-  const tree = useMemo(
-    () =>
-      buildTree(
-        {
-          projects: data.projects,
-          facts: data.facts,
-          groups: values.groups,
-          spaces: values.spaces,
-          activeSpace: on.activeSpace,
-          view: values.view === "machine" ? "machine" : "default",
-          nesting: values.nesting,
-          showGroups: on.groups,
-          singleRows: on.singleRows,
-          machineOrder: values.machineOrder,
-          groupedItems: values.groupedItems,
-          multiHost: data.multiHost,
-          ordering,
-          chats: data.chats,
-          spaceChats,
-          subProjects: values.subProjects,
-        },
-        state,
-      ),
-    [data.projects, data.facts, data.multiHost, data.chats, spaceChats, values, on, ordering, state],
+  const treeInput = useMemo(
+    () => ({
+      projects: data.projects,
+      facts: data.facts,
+      groups: values.groups,
+      spaces: values.spaces,
+      activeSpace: on.activeSpace,
+      view: values.view === "machine" ? ("machine" as const) : ("default" as const),
+      nesting: values.nesting,
+      showGroups: on.groups,
+      singleRows: on.singleRows,
+      machineOrder: values.machineOrder,
+      groupedItems: values.groupedItems,
+      multiHost: data.multiHost,
+      ordering,
+      chats: data.chats,
+      spaceChats,
+      subProjects: values.subProjects,
+    }),
+    [data.projects, data.facts, data.multiHost, data.chats, spaceChats, values, on, ordering],
   );
+  const tree = useMemo(() => buildTree(treeInput, state), [treeInput, state]);
+  listsRef.current = {
+    all: (listKey) => {
+      const { rows, ranks, projects, pinned: everyPinned } = data.whole();
+      const whole = {
+        ...treeInput,
+        projects,
+        facts: { ...data.facts, rows },
+        ordering: { ...ordering, ranks },
+      };
+      return wholeList(listKey, whole, everyPinned, state);
+    },
+    gone: directory.workspaceGone,
+  };
   const statuses = useMemo(
     () =>
       buildStatusGroups(statusWithChats(data.statusGroups, allowed, spaceChats), state),
@@ -436,8 +463,8 @@ function SidebarContent({
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (readOnly || !activeKey || handled.current === activeKey || last.status === "loading") return;
-    // An unknown workspace may still load: look again when the facts change.
-    const known = [...data.facts.rows.values()].some((rows) =>
+    // An unknown workspace may still load: look again when more is known.
+    const known = [...data.known.values()].some((rows) =>
       rows.some((r) => r.key === activeKey),
     );
     if (!known) return;
@@ -446,9 +473,9 @@ function SidebarContent({
     if (restored) return;
     if (last.status === "ready") void last.save({ key: activeKey }, last.revision);
     const chats = data.chatsByWorkspace.get(activeKey);
-    const target = spaceToShow(values.spaces, places, data.facts, on.activeSpace, activeKey, chats);
+    const target = spaceToShow(values.spaces, places, data.known, on.activeSpace, activeKey, chats);
     if (target !== undefined) groupActions.setActiveSpace(target);
-  }, [readOnly, activeKey, values.spaces, places, on.activeSpace, data.facts, data.chatsByWorkspace, groupActions, last]);
+  }, [readOnly, activeKey, values.spaces, places, on.activeSpace, data.known, data.chatsByWorkspace, groupActions, last]);
 
   return (
     <SidebarContextProvider value={context}>
@@ -484,7 +511,7 @@ function SidebarContent({
                         // Often enough that the pinned Inbox bar meets the strip as it leaves.
                         scrollEventThrottle={16}
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 2, paddingBottom: listEnd }}
+                        contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 2, paddingBottom: listEnd, ...CLIPPED }}
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
                       >

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import type { Effective } from "./features";
 import type { ChatItem } from "./groups";
@@ -68,7 +68,7 @@ export interface LiveState {
   parentOf: ReadonlyMap<string, string>;
   /** Chats that exist, by host and id, so a write can drop group and space refs to chats that are gone. */
   liveChats: ReadonlySet<string>;
-  /** Ids of the chats waiting for a permission answer. */
+  /** The chats waiting for a permission answer, by `chatKey`. */
   waiting: ReadonlySet<string>;
   /** The strongest raised state of each workspace's chats, by `raisedKey`. */
   raised: ReadonlyMap<string, RaisedState>;
@@ -98,10 +98,20 @@ export function useLive<T>(select: (state: LiveState) => T): T {
 }
 
 
+/** The lists past what a space, a filter or a fold hides; read when an order is saved. */
+export interface WholeLists {
+  /** A list's keys in its current order. */
+  all(listKey: string): readonly string[];
+  /** Whether the machine of a workspace's key answered and has that workspace no more. */
+  gone(key: string): boolean;
+}
+
 export interface SidebarContextValue {
   /** Paseo's navigation, stable for the sidebar's life. */
   navigation: PluginSidebarViewProps["navigation"];
   live: LiveStore;
+  /** Stable for the sidebar's life, as `navigation`. */
+  lists: WholeLists;
   theme: PluginSidebarViewProps["theme"];
   palette: SidebarPalette;
   /** Touch sizing: compact layouts and native platforms. */
@@ -124,6 +134,16 @@ export interface SidebarContextValue {
 const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 export const SidebarContextProvider = SidebarContext.Provider;
+
+/** Draws `children` on another surface, such as a group's card: what covers or cuts out takes its colour. */
+export function OnSurface({ color, children }: { color: string; children: ReactNode }) {
+  const sidebar = useSidebar();
+  const value = useMemo(
+    () => ({ ...sidebar, palette: { ...sidebar.palette, backdrop: color } }),
+    [sidebar, color],
+  );
+  return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;
+}
 
 /** The context when there is one, for hooks that also run outside the sidebar. */
 export function useOptionalSidebar(): SidebarContextValue | null {

@@ -44,13 +44,15 @@ export function useGroupActions(preferences: Preferences): GroupActions {
     const pruned = <T extends { items: readonly GroupRef[] }>(list: T[]) =>
       store ? pruneChats(list, store.get().liveChats) : list;
     return {
-      createGroup: (name, refs = []) =>
+      createGroup: (name, refs = []) => {
+        // Made here: a patch runs more than once, and each run must name the same group.
+        const id = newId([], "g");
         update((current) => {
-          const id = newId(current.groups, "g");
           const group: Group = { id, name, color: "auto", items: [] };
           const next = refs.reduce((groups, ref) => moveToGroup(groups, ref, id), [...current.groups, group]);
           return { groups: pruned(next) };
-        }),
+        });
+      },
       renameGroup: (id, name) =>
         update((current) => ({ groups: mapOne(current.groups, id, { name }) })),
       setGroupColor: (id, color) =>
@@ -74,14 +76,15 @@ export function useGroupActions(preferences: Preferences): GroupActions {
           const groups = refs.reduce((list, ref) => moveToGroup(list, ref, groupId), current.groups);
           return { groups: pruned(groups) };
         }),
-      createSpace: (name, items = []) =>
+      createSpace: (name, items = []) => {
+        const id = newId([], "s");
         update((current) => {
-          const id = newId(current.spaces, "s");
           const space: Space = { id, name, color: "auto", groupIds: [], projectKeys: [], items: [] };
           const spaces = [...current.spaces, space];
           if (items.length === 0) return { spaces, activeSpace: id };
           return { spaces: pruned(items.reduce((list, item) => moveToSpace(list, current.groups, item, id), spaces)) };
-        }),
+        });
+      },
       renameSpace: (id, name) =>
         update((current) => ({ spaces: mapOne(current.spaces, id, { name }) })),
       setSpaceColor: (id, color) =>

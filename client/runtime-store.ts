@@ -1,12 +1,15 @@
 import { NO_PROJECT } from "../shared/no-project";
 import type { getPaseoClient, PluginHostSummary } from "@getpaseo/plugin/client";
+import { chatKey } from "./groups";
 import { sameUsage, usageOf, type ChatUsage } from "./model";
+import { AwayMachines } from "./away";
+import { WaitingAgents, type Timers } from "./waiting";
 
 /**
  * Data the built-in sidebar shows but plugin snapshots leave out: project keys and custom names,
- * each workspace's pull request, checks and running service, and each chat's context use, cost and
- * last error. Read from each online host's raw Paseo API: one project list and one owned workspace
- * subscription per host, plus one owned agent subscription while hover cards are on.
+ * each workspace's pull request, checks and running service, and each chat's context use, cost,
+ * last error and whether it waits for an answer. Read from each online host's raw Paseo API: one
+ * project list, one owned workspace subscription and one owned agent subscription per host.
  */
 
 type PaseoApi = ReturnType<typeof getPaseoClient>;
@@ -177,10 +180,41 @@ export class RuntimeStore {
   private projects = new Map<string, ProjectInfo>();
   private workspaces = new Map<string, WorkspaceRuntime>();
   private usage = new Map<string, ChatUsage>();
+  private waiting: WaitingAgents;
+  private away: AwayMachines;
+  private waitingChats: ReadonlySet<string> = new Set();
   /** Bumped when project info changes, so view keys are recomputed. */
   private projectRevision = 0;
   private duplicates = new Set<string>();
   private listeners = new Set<() => void>();
+
+  constructor(timers?: Timers) {
+    this.waiting = new WaitingAgents(() => {
+      this.waitingChats = new Set(this.waiting.shown());
+      this.emit();
+    }, timers);
+    this.away = new AwayMachines(() => this.emit(), timers);
+  }
+
+  /** The chats that wait for a permission answer, by `chatKey`: the same set until it changes. */
+  getWaiting = () => this.waitingChats;
+
+  /** Whether a machine has been offline long enough to look it (`AwayMachines`). */
+  isAway(hostId: string): boolean {
+    return this.away.has(hostId);
+  }
+
+  isOffline = (hostId: string): boolean => this.away.isOffline(hostId);
+
+  setOffline(hostIds: readonly string[]) {
+    this.away.sync(hostIds);
+  }
+
+  /** Stops what is still on a timer. */
+  stop() {
+    this.waiting.stop();
+    this.away.stop();
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -232,6 +266,7 @@ export class RuntimeStore {
   setAgents(hostId: string, agents: readonly RawAgent[]) {
     let changed = false;
     for (const agent of agents) {
+      this.waiting.sync(chatKey(hostId, agent.id), agent.pendingPermissions.map((request) => request.id));
       const key = entryKey(hostId, agent.id);
       const current = this.usage.get(key) ?? null;
       const next = usageOf(agent, current);
@@ -244,11 +279,15 @@ export class RuntimeStore {
   }
 
   removeAgent(hostId: string, id: string) {
+    this.waiting.sync(chatKey(hostId, id), []);
     if (this.usage.delete(entryKey(hostId, id))) this.emit();
   }
 
   /** Forgets a host's chats that its complete list, just read, no longer has. */
   keepAgents(hostId: string, ids: ReadonlySet<string>) {
+    const listed = new Set([...ids].map((id) => chatKey(hostId, id)));
+    for (const key of this.waiting.known())
+      if (key.startsWith(chatKey(hostId, "")) && !listed.has(key)) this.waiting.sync(key, []);
     if (this.keepOnly(this.usage, hostId, ids)) this.emit();
   }
 
@@ -343,8 +382,25 @@ export class RuntimeStore {
     return keys;
   }
 
+  /** Hosts whose complete workspace list arrived this session. */
+  private listed = new Set<string>();
+
+  /**
+   * Whether the workspace of this ref key is gone: its host gave its complete list, which doesn't
+   * have it. The key names its host and workspace ids; how is Paseo's own.
+   */
+  workspaceGone(refKey: string): boolean {
+    const host = [...this.listed].find((id) => refKey.includes(id));
+    if (host === undefined) return false;
+    const prefix = `${host}:`;
+    return ![...this.workspaces.keys()].some(
+      (key) => key.startsWith(prefix) && refKey.includes(key.slice(prefix.length)),
+    );
+  }
+
   /** Forgets a host's workspaces that its complete list, just read, no longer has. */
   keepWorkspaces(hostId: string, ids: ReadonlySet<string>) {
+    this.listed.add(hostId);
     if (this.keepOnly(this.workspaces, hostId, ids)) this.emit();
   }
 
@@ -453,7 +509,7 @@ export function watchWorkspaces(store: RuntimeStore, api: PaseoApi, hostId: stri
   };
 }
 
-/** Context use, cost and last error of one host's chats, kept while it is away as above. */
+/** Context use, cost, last error and open questions of one host's chats, kept while it is away as above. */
 export function watchAgents(store: RuntimeStore, api: PaseoApi, hostId: string): () => void {
   let stopped = false;
   const report = reporter(hostId, () => stopped);

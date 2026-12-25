@@ -5,7 +5,9 @@
  * document that does not yet contain it: unsaved patches over the document being saved, or over
  * the stored document when nothing is in flight. A save leaves flight only when it has both
  * succeeded and the stored revision has moved on, in either order: Paseo's `save` stores the new
- * revision before its promise resolves, and nothing here may rely on that order.
+ * revision before its promise resolves, and nothing here may rely on that order. The revision is
+ * made from the stored text, so a save that writes what is stored already would never leave
+ * flight: `begin` drops such patches instead.
  */
 export type PatchFn<T> = (values: T) => Partial<T>;
 
@@ -18,7 +20,7 @@ export interface QueueState<T> {
     revision: string;
     saved: boolean;
   } | null;
-  /** The queue and revision a save failed with; retried only after either changes. */
+  /** The queue and revision a save failed with; retried after either changes, or by `retry`. */
   failed: { queue: readonly PatchFn<T>[]; revision: string } | null;
 }
 
@@ -36,15 +38,21 @@ export function enqueue<T>(state: QueueState<T>, patch: PatchFn<T>): QueueState<
   return { ...state, queue: [...state.queue, patch] };
 }
 
-/** The document to save now, and the state while it saves; null when nothing should save. */
+/**
+ * The document to save now (null when the patches change nothing stored) and the state after;
+ * null when nothing should save. `text` is what the store would write, which its revision is
+ * made of.
+ */
 export function begin<T>(
   state: QueueState<T>,
   stored: T,
   revision: string,
-): { doc: T; next: QueueState<T> } | null {
+  text: (doc: T) => string = JSON.stringify,
+): { doc: T | null; next: QueueState<T> } | null {
   if (state.flight || state.queue.length === 0) return null;
-  if (state.failed?.queue === state.queue && state.failed.revision === revision) return null;
+  if (parked(state) && state.failed?.revision === revision) return null;
   const doc = apply(state.queue, stored);
+  if (text(doc) === text(stored)) return { doc: null, next: emptyQueue() };
   return {
     doc,
     next: {
@@ -53,6 +61,15 @@ export function begin<T>(
       failed: null,
     },
   };
+}
+
+/** A save failed and nothing was changed since. */
+export const parked = <T>(state: QueueState<T>) =>
+  state.failed !== null && state.failed.queue === state.queue;
+
+/** Lets a failed save start again, such as when its machine is back. */
+export function retry<T>(state: QueueState<T>): QueueState<T> {
+  return state.failed ? { ...state, failed: null } : state;
 }
 
 /** The save finished. A failed save's patches return to the front of the queue. */

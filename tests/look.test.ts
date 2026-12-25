@@ -5,7 +5,7 @@ import { ICON_CHOICES, parseIcon } from "../shared/icons";
 import { DEFAULT_LAYOUT, layoutSettings, type Group, type Space } from "../shared/preferences";
 import { resetAll, resetPatch } from "../shared/reset";
 import { pinnedInSpace, pruneChats } from "../client/groups";
-import { chatState, raisedState, raisedUntil, strongerRaised, statusInset, statusLine, statusStep, workspaceState } from "../client/model";
+import { chatState, raisedState, raisedUntil, strongerRaised, statusInset, rowLabel, statusLine, statusText, workspaceState } from "../client/model";
 import { RAISED_AT_KEY, RAISED_FRESH_MS, RAISED_KEY, STATUS_KEYS } from "../shared/plugin-keys";
 import { metricsFor } from "../client/ui/metrics";
 
@@ -263,9 +263,25 @@ describe("status line on a row", () => {
   it("reads what a plugin wrote, with the step while the chat works", () => {
     const status = statusLine({ [STATUS_KEY]: { text: "Running tests", step: 3, of: 5, state: "working", updatedAt: "x" } });
     assert.deepEqual(status, { text: "Running tests", step: 3, of: 5, state: "working" });
-    assert.equal(statusStep(status!), "3/5");
+    assert.equal(statusText(status!), "3/5 Running tests");
     const done = statusLine({ [STATUS_KEY]: { text: "Login fixed", step: 5, of: 5, state: "done", updatedAt: "x" } });
-    assert.equal(statusStep(done!), "");
+    assert.equal(statusText(done!), "Login fixed");
+  });
+  it("says a chat waits only when it counts what it waits for", () => {
+    const line = (waitingOn?: unknown, state = "working") =>
+      statusText(statusLine({ [STATUS_KEY]: { text: "Building", step: 1, of: 2, state, waitingOn } })!);
+    assert.equal(line(2), "Waiting · Building");
+    for (const odd of [undefined, null, 0, -1, 1.5, "x", true]) assert.equal(line(odd), "1/2 Building");
+    assert.equal(line(2, "done"), "Building");
+  });
+  it("is read out in the row's label, after the sidebar's own status word", () => {
+    const row = { name: "Shop", indicator: "needs_input" as const, metadata: null };
+    assert.equal(rowLabel(row as never), "Shop, Needs you");
+    const status = { text: "Running tests", step: 3, of: 5, state: "working" };
+    assert.equal(
+      rowLabel({ ...row, metadata: { [STATUS_KEY]: status } } as never),
+      "Shop, Needs you, Working: Running tests, step 3 of 5",
+    );
   });
   it("reads both documented keys, the sidebar's own first", () => {
     const line = (text: string) => ({ text, state: "working" });

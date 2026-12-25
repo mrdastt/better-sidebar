@@ -70,19 +70,19 @@ interface HostRows<T> {
   collapsed: boolean;
   /** Every row of the host in the list, shown or not. */
   total: number;
-  /** Keys of every row of the host in order, shown or not, for ordering the list. */
-  keys: string[];
   rows: T[];
 }
 
 export interface RowList<T> {
   key: string;
-  /** Keys of every row in order, shown or not, for ordering the list. */
-  keys: string[];
+  /** Every row in the list, shown or not. */
+  total: number;
   /** Rows in order, when the list is not split into hosts. */
   rows: T[];
   /** Host groups in order, when hosts are kept together. */
   hosts: HostRows<T>[] | null;
+  /** The open workspace when it is drawn first, though its place is past the shown rows. */
+  hoisted?: string;
   /** The "Show more" toggle, when folding would hide rows. */
   more: { hidden: number; expanded: boolean } | null;
   /** Idle rows past the Older cut-off, folded behind an "Older" row; null when there are none. */
@@ -119,7 +119,7 @@ export function buildRowList<T extends Item>(
     ? ordered.filter((item) => !state.collapsed.has(hostKey(item.hostId)))
     : ordered;
 
-  let hoisted: T | null = null;
+  let hoisted: T | undefined;
   const baseline: T[] = [];
   let hidden = 0;
   open.forEach((item, index) => {
@@ -131,8 +131,8 @@ export function buildRowList<T extends Item>(
   const expanded = state.expanded.has(key);
   const shown = expanded ? open : hoisted ? [hoisted, ...baseline] : baseline;
   const more = hidden > 0 ? { hidden, expanded } : null;
-  const allKeys = [...ordered, ...olderRows].map((item) => item.key);
-  if (!split) return { key, keys: allKeys, rows: shown, hosts: null, more, older };
+  const facts = { key, total: items.length, hoisted: expanded ? undefined : hoisted?.key, more, older };
+  if (!split) return { ...facts, rows: shown, hosts: null };
 
   const hosts = hostIds
     .map((hostId) => {
@@ -142,12 +142,11 @@ export function buildRowList<T extends Item>(
         collapseKey,
         collapsed: state.collapsed.has(collapseKey),
         total: ordered.filter((item) => item.hostId === hostId).length,
-        keys: ordered.filter((item) => item.hostId === hostId).map((item) => item.key),
         rows: shown.filter((item) => item.hostId === hostId),
       };
     })
     .filter((group) => group.collapsed || group.rows.length > 0);
-  return { key, keys: allKeys, rows: [], hosts, more, older };
+  return { ...facts, rows: [], hosts };
 }
 
 export function buildPinned<T extends Item>(items: readonly T[], state: ListState): RowList<T> {

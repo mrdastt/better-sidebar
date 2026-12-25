@@ -29,7 +29,7 @@ To go back, choose the default view in the same setting; your arrangement is kep
 
 ### Groups
 
-Groups are folders of your own. They hold projects, workspaces and single chats, from any machine. Make one from a row's menu, then drag more into it.
+Groups are folders of your own. They hold projects, workspaces and single chats, from any machine. Make one from a row's menu, then drag more into it. Deleting a group asks first when it holds something, and what is in it stays in the sidebar.
 
 <img src="assets/groups.png" width="720" alt="A project is dragged onto the group Shop to file it there">
 
@@ -106,7 +106,7 @@ Settings > Plugins > BetterSidebar has four pages, with a live preview beside th
 
 ### Agent tools
 
-Agents get `sidebar_*` tools to read and arrange the sidebar. Each action has a switch under Device > Agents. Reading, adding, labeling and pinning are on by default. Renaming, reordering, moving and deleting are off. They don't reach chats with no project yet, since Paseo doesn't show those to a plugin's server part.
+Agents get `sidebar_*` tools to read and arrange the sidebar. Each action has a switch under Device > Agents. Reading, adding, labeling and pinning are on by default. Renaming, reordering, moving and deleting are off. A chat gets the tools that are switched on when it opens, and the ones for groups only while Groups is on. They don't reach chats with no project yet, since Paseo doesn't show those to a plugin's server part.
 
 ### For plugin authors
 
@@ -114,7 +114,7 @@ Other plugins can show their state in the sidebar through Paseo metadata and lab
 
 | Key | Where | Value | Effect |
 |---|---|---|---|
-| `better-sidebar.status` | Workspace metadata | `{ text, state, step?, of? }`, with `state` one of `"working"`, `"done"`, `"stopped"` | A status line under the row, such as "Running tests 3/5" |
+| `better-sidebar.status` | Workspace metadata | `{ text, state, step?, of?, waitingOn? }`, with `state` one of `"working"`, `"done"`, `"stopped"` | A status line under the row, such as "3/5 Running tests". While `"working"`, a `waitingOn` of 1 or more (how many things it started and waits for) makes it "Waiting · Running tests" |
 | `plaza.status` | Workspace metadata | The same shape | The same line, when `better-sidebar.status` has none |
 | `better-sidebar.state` | Chat metadata | `"working"` or `"needs-you"` | The row shows Running or Needs you |
 | `better-sidebar.stateAt` | Chat metadata, optional | ISO time of the last write | Without a new write, the state stops counting after 5 minutes |

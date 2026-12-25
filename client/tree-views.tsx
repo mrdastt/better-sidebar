@@ -5,12 +5,12 @@ import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { NO_PROJECT_NAME } from "../shared/no-project";
 import type { Group } from "../shared/preferences";
 import { ChatRow } from "./chat-row";
-import { useSidebar } from "./context";
+import { OnSurface, useSidebar } from "./context";
 import { Guided, IconButton } from "./controls";
 import { hostHeadingHeight, useStickyStyle } from "./extras";
 import { DragItem, DragList, GroupDropZone, NoGrip } from "./drag";
-import { isNoProject, type Entry, type GroupNode, type MachineNode, type Tree, type UngroupedNode } from "./groups";
-import { ProjectStatusVisual, ProjectTile, Tile } from "./indicators";
+import { entryHosts, isNoProject, projectRefs, type Entry, type GroupNode, type MachineNode, type Tree, type UngroupedNode } from "./groups";
+import { AwayScope, ProjectStatusVisual, ProjectTile, Tile } from "./indicators";
 import { isProject, type ProjectItem } from "./no-project";
 import { useProjectName, useWorkspace } from "./source";
 import { mixHex } from "./palette";
@@ -24,7 +24,7 @@ import { DisclosureRow, HostGroup, ProjectBlockView, SectionHeader } from "./sec
 import { Fold } from "./motion";
 import { useMenu } from "./ui-state";
 import { WorkspaceRow } from "./workspace-row";
-import { TYPE, radius } from "./ui/tokens";
+import { radius } from "./ui/tokens";
 
 /** Renderers for the machine and group trees of client/groups.ts. They draw; they do not decide. */
 
@@ -201,7 +201,7 @@ function FolderView({
         count={node.children.length}
         tag={
           metrics.paseo ? (
-            <Text style={{ color: palette.extraMuted, fontSize: TYPE.meta.size }}>
+            <Text style={{ color: palette.extraMuted, fontSize: metrics.font.meta }}>
               {String(node.children.length)}
             </Text>
           ) : undefined
@@ -298,7 +298,6 @@ function EntryList({
     <DragList
       listKey={listKey}
       groupId={groupId}
-      partial
       keys={entries.map((entry) => entry.orderKey)}
     >
       {entries.map((entry) => (
@@ -306,12 +305,12 @@ function EntryList({
           key={entry.type === "project" ? entry.block.key : entry.key}
           itemKey={entry.orderKey}
           kind={entry.type === "project" ? "project" : entry.type === "row" ? "workspace" : "chat"}
-          moveRef={
+          moveRefs={
             entry.type === "chat"
-              ? { kind: "chat", hostId: entry.chat.hostId, agentId: entry.chat.id }
+              ? [{ kind: "chat", hostId: entry.chat.hostId, agentId: entry.chat.id }]
               : entry.type === "row"
-                ? { kind: "workspace", hostId: entry.row.hostId, workspaceId: entry.row.id }
-                : { kind: "project", hostId: entry.block.hostId, viewKey: entry.block.viewKey }
+                ? [{ kind: "workspace", hostId: entry.row.hostId, workspaceId: entry.row.id }]
+                : projectRefs(entry.block)
           }
         >
           <EntryView entry={entry} underHost={underHost} />
@@ -326,7 +325,7 @@ type GroupNodes = readonly GroupNode<ProjectItem, WorkspaceRef>[];
 /** Groups as one drag list. */
 function Groups({ nodes, underHost }: { nodes: GroupNodes; underHost: boolean }) {
   return (
-    <DragList listKey={listKeys.groups} partial keys={nodes.map((node) => node.group.id)}>
+    <DragList listKey={listKeys.groups} keys={nodes.map((node) => node.group.id)}>
       {nodes.map((node) => (
         <DragItem key={node.collapseKey} itemKey={node.group.id} kind="group">
           <GroupView node={node} underHost={underHost} />
@@ -358,6 +357,7 @@ function GroupView({
   // Group card: a faint rounded card behind the heading and its rows.
   // Half way to the hover colour, so a hovered row still shows inside the card.
   const cardFill = mixHex(palette.backdrop, palette.hover, 0.5);
+  const surface = appearance.groupCard ? cardFill : palette.backdrop;
   const card = appearance.groupCard
     ? { backgroundColor: cardFill, borderRadius: 10, marginBottom: metrics.paseo ? 6 : 4, paddingBottom: 2 }
     : null;
@@ -367,81 +367,85 @@ function GroupView({
         underHost
           ? hostHeadingHeight(preferences.values.headingStyle === "badge", metrics.rowMinHeight, touch)
           : 0,
-        card ? cardFill : palette.backdrop,
+        surface,
         2,
       )
     : null;
   return (
-    <GroupDropZone
-      groupId={node.group.id}
-      part="all"
-      style={{ paddingBottom: node.collapsed || card ? 0 : metrics.projectSpacing, ...card }}
-    >
-      <GroupDropZone groupId={node.group.id} part="header" style={{ borderRadius: radius.r2, ...sticky }}>
-        <DisclosureRow
-          label={node.group.name}
-          bold
-          compact
-          collapseKey={node.collapseKey}
-          collapsed={node.collapsed}
-          leading={
-            <ProjectStatusVisual
-              viewKey={node.group.id}
-              name={node.group.name}
-              indicator={node.collapsed ? node.aggregate : null}
-              backdrop={palette.backdrop}
-              tile={groupTile}
+    <OnSurface color={surface}>
+      <GroupDropZone
+        groupId={node.group.id}
+        part="all"
+        style={{ paddingBottom: node.collapsed || card ? 0 : metrics.projectSpacing, ...card }}
+      >
+        <GroupDropZone groupId={node.group.id} part="header" style={{ borderRadius: radius.r2, ...sticky }}>
+          <AwayScope hosts={entryHosts(node.entries)}>
+            <DisclosureRow
+              label={node.group.name}
+              bold
+              compact
+              collapseKey={node.collapseKey}
+              collapsed={node.collapsed}
+              leading={
+                <ProjectStatusVisual
+                  viewKey={node.group.id}
+                  name={node.group.name}
+                  indicator={node.collapsed ? node.aggregate : null}
+                  backdrop={surface}
+                  tile={groupTile}
+                />
+              }
+              tile={stack ? groupTile : <GroupIcon group={node.group} />}
+              aggregate={node.aggregate}
+              count={node.count}
+              menu={readOnly ? undefined : menu}
+              tag={
+                metrics.paseo ? (
+                  <Text style={{ color: palette.extraMuted, fontSize: metrics.font.meta }}>{String(node.count)}</Text>
+                ) : undefined
+              }
+              actions={
+                readOnly ? undefined : (
+                  <IconButton
+                    icon={touch ? "MoreVertical" : "MoreHorizontal"}
+                    label={`More actions for ${node.group.name}`}
+                    onPress={menu.toggle}
+                    active={menu.open}
+                    size={24}
+                    iconSize={15}
+                    hoverFill={palette.hover}
+                  />
+                )
+              }
             />
-          }
-          tile={stack ? groupTile : <GroupIcon group={node.group} />}
-          aggregate={node.aggregate}
-          count={node.count}
-          menu={readOnly ? undefined : menu}
-          tag={
-            metrics.paseo ? (
-              <Text style={{ color: palette.extraMuted, fontSize: TYPE.meta.size }}>{String(node.count)}</Text>
-            ) : undefined
-          }
-          actions={
-            readOnly ? undefined : (
-              <IconButton
-                icon={touch ? "MoreVertical" : "MoreHorizontal"}
-                label={`More actions for ${node.group.name}`}
-                onPress={menu.toggle}
-                active={menu.open}
-                size={24}
-                iconSize={15}
-                hoverFill={palette.hover}
-              />
-            )
-          }
-        />
+          </AwayScope>
+        </GroupDropZone>
+        {menu.open ? <GroupMenu group={node.group} close={menu.close} /> : null}
+        <Fold open={!node.collapsed}>
+          {node.entries.length === 0 ? (
+          <Text
+            style={{
+              color: theme.colors.foregroundMuted,
+              fontSize: metrics.font.meta,
+              paddingLeft: 32,
+              paddingVertical: 4,
+            }}
+          >
+            Empty
+          </Text>
+        ) : (
+          <Guided>
+            <Entries
+              entries={node.entries}
+              underHost={underHost}
+              listKey={listKeys.groupItems(node.group.id)}
+              groupId={node.group.id}
+            />
+          </Guided>
+          )}
+        </Fold>
       </GroupDropZone>
-      {menu.open ? <GroupMenu group={node.group} close={menu.close} /> : null}
-      <Fold open={!node.collapsed}>
-        {node.entries.length === 0 ? (
-        <Text
-          style={{
-            color: theme.colors.foregroundMuted,
-            fontSize: TYPE.meta.size,
-            paddingLeft: 32,
-            paddingVertical: 4,
-          }}
-        >
-          Empty
-        </Text>
-      ) : (
-        <Guided>
-          <Entries
-            entries={node.entries}
-            underHost={underHost}
-            listKey={listKeys.groupItems(node.group.id)}
-            groupId={node.group.id}
-          />
-        </Guided>
-        )}
-      </Fold>
-    </GroupDropZone>
+    </OnSurface>
   );
 }
 
@@ -497,8 +501,7 @@ export const TreeView = memo(function TreeView({ tree }: { tree: Tree<ProjectIte
       {named.length === tree.machines.length ? (
         <DragList
           listKey={listKeys.machines}
-          partial
-          keys={named.map((node) => node.hostId as string)}
+              keys={named.map((node) => node.hostId as string)}
         >
           {named.map((node) => (
             <DragItem key={node.collapseKey} itemKey={node.hostId as string} kind="machine">

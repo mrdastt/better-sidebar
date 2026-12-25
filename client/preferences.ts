@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSettings, useSubscription } from "@getpaseo/plugin/client";
+import { useToast } from "@getpaseo/plugin/client/ui";
 import {
   DEFAULT_LAYOUT,
   combine,
@@ -21,15 +22,30 @@ import {
   emptyQueue,
   enqueue,
   land,
+  parked,
+  retry,
   settle,
   shown,
   type PatchFn,
   type QueueState,
 } from "./save-queue";
+import { useHosts } from "./source";
 
 type Patch = Partial<SidebarPreferences>;
 
 const DEFAULT_DEVICE: DeviceValues = deviceSettings.schema.parse({});
+
+/** What Paseo stores for a document. */
+const deviceText = (doc: DeviceValues) => JSON.stringify(deviceSettings.schema.parse(doc));
+const layoutText = (doc: LayoutValues) => JSON.stringify(layoutSettings.schema.parse(doc));
+
+/** When a failed read or save is tried again, from when a machine came back or it last failed. */
+const RETRY_MS = [1_000, 5_000, 15_000] as const;
+
+/** A save normally takes well under a second; after this long it is said. */
+const LATE_MS = 4_000;
+const UNSAVED =
+  "Your last sidebar change isn't saved yet. It stays on screen and is saved when the machine is back.";
 
 export interface Preferences {
   /** The stored documents have not been read yet; render nothing that writes them. */
@@ -39,6 +55,11 @@ export interface Preferences {
   update(patch: Patch | PatchFn<SidebarPreferences>): void;
   /** Set when the stored preferences cannot be read or saved; the view still works in memory. */
   error: string | null;
+  /** A read or save failed: the wait before `SaveRetry` tries it again, null after the last try. */
+  retryIn: number | null;
+  stuck: boolean;
+  /** Tries it now; `afresh` starts the count of tries over. */
+  recover(afresh: boolean): void;
   /** This device keeps its own look, labels and groups. */
   deviceOnly: boolean;
   /** This device keeps its own order. */
@@ -59,8 +80,8 @@ function partsOf(patch: Partial<LayoutValues>, parts: ReadonlySet<Part>): Partia
  * its keys; a part this device keeps its own copy of goes to that copy instead.
  */
 export function usePreferences(): Preferences {
-  const device = useStoredDoc(useSettings(deviceSettings), DEFAULT_DEVICE);
-  const shared = useStoredDoc(useSettings(layoutSettings), DEFAULT_LAYOUT);
+  const device = useStoredDoc(useSettings(deviceSettings), DEFAULT_DEVICE, deviceText);
+  const shared = useStoredDoc(useSettings(layoutSettings), DEFAULT_LAYOUT, layoutText);
   const values = useMemo(() => combine(shared.values, device.values), [shared.values, device.values]);
 
   // Patches run later against the latest values of their own document; the refs give them the
@@ -111,11 +132,35 @@ export function usePreferences(): Preferences {
 
   const loading = device.loading || shared.loading;
   const error = shared.error ?? device.error;
+  const stuck = shared.stuck || device.stuck;
+  const recoverShared = shared.recover;
+  const recoverDevice = device.recover;
+  const [tries, setTries] = useState(0);
+  const recover = useCallback(
+    (afresh: boolean) => {
+      setTries((count) => (afresh ? 1 : count + 1));
+      recoverShared();
+      recoverDevice();
+    },
+    [recoverShared, recoverDevice],
+  );
+  const settled = !stuck && !shared.unsaved && !device.unsaved;
+  useEffect(() => {
+    if (settled) setTries(0);
+  }, [settled]);
+  const retryIn = stuck ? (RETRY_MS[tries] ?? null) : null;
+  const late = shared.late || device.late;
+  const toast = useToast();
+  const say = useRef(toast);
+  say.current = toast;
+  useEffect(() => {
+    if (late) say.current.error(UNSAVED);
+  }, [late]);
   const deviceOnly = ownOnDevice(device.values, "layout");
   const deviceOnlyOrder = ownOnDevice(device.values, "order");
   return useMemo(
-    () => ({ loading, values, update, error, deviceOnly, deviceOnlyOrder, setDeviceOnly }),
-    [loading, values, update, error, deviceOnly, deviceOnlyOrder, setDeviceOnly],
+    () => ({ loading, values, update, error, retryIn, stuck, recover, deviceOnly, deviceOnlyOrder, setDeviceOnly }),
+    [loading, values, update, error, retryIn, stuck, recover, deviceOnly, deviceOnlyOrder, setDeviceOnly],
   );
 }
 
@@ -130,10 +175,15 @@ interface StoredDoc<T> {
   update(patch: PatchFn<T>): void;
   /** Set when the document cannot be read or saved; the view still works in memory. */
   error: string | null;
+  unsaved: boolean;
+  /** A change has been waiting for longer than a save takes. */
+  late: boolean;
+  stuck: boolean;
+  recover(): void;
 }
 
 /** What a stored document offers (Paseo's `useSettings`). */
-export type DocSource<T> = (
+type DocSource<T> = (
   | { status: "loading" }
   | { status: "error" | "invalid"; error: string }
   | { status: "ready"; values: T; revision: string }
@@ -145,15 +195,26 @@ export type DocSource<T> = (
 };
 
 /** One stored document with optimistic updates; client/save-queue.ts holds the rules. */
-function useStoredDoc<T>(settings: DocSource<T>, defaults: T): StoredDoc<T> {
+function useStoredDoc<T>(settings: DocSource<T>, defaults: T, text: (doc: T) => string): StoredDoc<T> {
   const ready = settings.status === "ready";
   const revision = ready ? settings.revision : null;
-  const stored: T = ready ? settings.values : defaults;
+  // A later read that fails keeps what was read before: the defaults would redraw the sidebar as new.
+  const last = useRef<{ values: T } | null>(null);
+  if (settings.status === "ready") last.current = { values: settings.values };
+  const stored: T = last.current ? last.current.values : defaults;
   const [state, setState] = useState<QueueState<T>>(emptyQueue);
-  const latestRevision = useRef(revision);
-  latestRevision.current = revision;
+  const latest = useRef({ revision, settings });
+  latest.current = { revision, settings };
 
-  const values = useMemo(() => shown(state, stored), [state, stored]);
+  // Sending a change and its save landing show the same values again: the same object then, or
+  // every row would redraw for each.
+  const next = useMemo(() => shown(state, stored), [state, stored]);
+  const kept = useRef(next);
+  const values = useMemo(
+    () => (JSON.stringify(kept.current) === JSON.stringify(next) ? kept.current : next),
+    [next],
+  );
+  kept.current = values;
 
   useEffect(() => {
     if (revision !== null) setState((current) => land(current, revision));
@@ -161,37 +222,111 @@ function useStoredDoc<T>(settings: DocSource<T>, defaults: T): StoredDoc<T> {
 
   useEffect(() => {
     if (settings.status !== "ready") return;
-    const started = begin(state, settings.values, settings.revision);
+    const started = begin(state, settings.values, settings.revision, text);
     if (!started) return;
     // Patches queued since this render stay queued behind the save.
     const sent = state.queue.length;
     setState((current) => ({ ...started.next, queue: current.queue.slice(sent) }));
+    if (started.doc === null) return;
     void settings.save(started.doc, settings.revision).then((saved) => {
-      setState((current) => settle(current, saved, latestRevision.current ?? ""));
+      setState((current) => settle(current, saved, latest.current.revision ?? ""));
       // Refused, most often because an agent tool changed the file since it was read: read it
       // again. The new revision lets the queued patches apply once more on top of it; when the
       // file did not change the queue stays parked, so this cannot loop.
       if (!saved) void settings.reload();
       return undefined;
     });
-  }, [state, settings]);
+  }, [state, settings, text]);
 
   const update = useCallback((patch: PatchFn<T>) => {
     setState((current) => enqueue(current, patch));
   }, []);
 
-  let error: string | null = settings.saveError;
-  if (settings.status === "error" || settings.status === "invalid") error = settings.error;
-  const loading = settings.status === "loading";
-  return useMemo(() => ({ loading, values, update, error }), [loading, values, update, error]);
+  const failed = parked(state);
+  const recover = useCallback(() => {
+    if (!failed && latest.current.settings.status !== "error") return;
+    void latest.current.settings.reload().then(() => setState(retry));
+  }, [failed]);
+
+  const unsaved = state.flight !== null || state.queue.length > 0;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!unsaved) return setLate(false);
+    const timer = setTimeout(() => setLate(true), LATE_MS);
+    return () => clearTimeout(timer);
+  }, [unsaved]);
+
+  let error: string | null = late ? UNSAVED : null;
+  if (settings.status === "error" || settings.status === "invalid") error ??= settings.error;
+  const loading = settings.status === "loading" && !last.current;
+  const stuck = failed || settings.status === "error";
+  return useMemo(
+    () => ({ loading, values, update, error, unsaved, late, stuck, recover }),
+    [loading, values, update, error, unsaved, late, stuck, recover],
+  );
 }
 
 /**
+ * Tries what failed again: three times while the machines stay as they are, and three times more
+ * when one comes back. Its own part, so machines coming and going redraw nothing else.
+ */
+export function SaveRetry({ preferences }: { preferences: Preferences }) {
+  const { retryIn, stuck, recover } = preferences;
+  const online = useHosts()
+    .filter((host) => host.status === "online")
+    .map((host) => host.serverId)
+    .join(" ");
+  const seen = useRef(online);
+  const changed = useRef(false);
+  useEffect(() => {
+    changed.current = stuck && (changed.current || online !== seen.current);
+    seen.current = online;
+    const wait = changed.current ? RETRY_MS[0] : retryIn;
+    if (!online || wait === null) return undefined;
+    const timer = setTimeout(() => {
+      const afresh = changed.current;
+      changed.current = false;
+      recover(afresh);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [online, retryIn, stuck, recover]);
+  return null;
+}
+
+const RESUBSCRIBE_MS = { first: 1_000, most: 30_000 };
+
+/**
  * Re-reads the shared layout when this machine's server says it changed (an agent tool wrote
- * `layout.json`, or another device saved). Renders nothing.
+ * `layout.json`, or another device saved). Paseo closes a subscription for good when the plugin
+ * stops, as on a restart, so this one is opened again. Renders nothing.
  */
 export function LayoutRefresh() {
+  const [round, setRound] = useState(0);
+  const delay = useRef(RESUBSCRIBE_MS.first);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const [handlers] = useState(() => ({
+    event: () => {
+      delay.current = RESUBSCRIBE_MS.first;
+    },
+    closed: () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setRound((count) => count + 1), delay.current);
+      delay.current = Math.min(delay.current * 2, RESUBSCRIBE_MS.most);
+    },
+  }));
+  return createElement(LayoutListener, { key: round, onEvent: handlers.event, onClosed: handlers.closed });
+}
+
+function LayoutListener({ onEvent, onClosed }: { onEvent(): void; onClosed(): void }) {
   const settings = useSettings(layoutSettings);
-  useSubscription(layoutChanged, {}, () => void settings.reload());
+  const { status } = useSubscription(layoutChanged, {}, () => {
+    onEvent();
+    void settings.reload();
+  });
+  const closed = status === "closed" || status === "error";
+  useEffect(() => {
+    if (closed) onClosed();
+  }, [closed, onClosed]);
   return null;
 }

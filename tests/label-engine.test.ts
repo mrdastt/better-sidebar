@@ -5,10 +5,11 @@ import { createLabelEngine } from "../server/labels";
 /** A one-workspace daemon that records the calls the engine makes. */
 function fakeDaemon(labels: string[], ours: string[]) {
   const calls: string[] = [];
+  const reads = { count: 0 };
   const state = { labels, metadata: { "better-sidebar.auto": ours } as Record<string, unknown> };
   const paseo = {
     workspaces: {
-      list: async () => ({
+      list: async () => (reads.count++, {
         entries: [
           {
             id: "w1",
@@ -53,7 +54,7 @@ function fakeDaemon(labels: string[], ours: string[]) {
       }),
     },
   };
-  return { paseo: paseo as never, calls, state };
+  return { paseo: paseo as never, calls, state, reads };
 }
 
 const settings = async () => ({
@@ -90,5 +91,37 @@ describe("label engine", () => {
     assert.deepEqual(state.metadata["better-sidebar.auto"], ["Bugs", "Running"]);
     assert.equal(calls.filter((call) => call.startsWith("add")).length, 2);
     engine.stop();
+  });
+
+  const NOTHING = { rules: [], flags: { status: false, reply: false, you: false, model: false } };
+
+  it("reads the workspaces once, not after every event, while nothing is on", async () => {
+    const { paseo, reads } = fakeDaemon(["mine"], []);
+    const engine = createLabelEngine({ settings: async () => NOTHING, delayMs: 0 });
+    for (let event = 0; event < 20; event++) {
+      engine.touch(paseo);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    await settle();
+    assert.equal(reads.count, 1);
+    engine.stop();
+  });
+
+  it("removes its labels when the last rule goes off, also before the first pass after a start", async () => {
+    for (const early of [true, false]) {
+      const { paseo, state } = fakeDaemon(["mine", ...(early ? ["Bugs"] : [])], early ? ["Bugs"] : []);
+      let now = early ? NOTHING : await settings();
+      const engine = createLabelEngine({ settings: async () => now, delayMs: 0 });
+      engine.touch(paseo);
+      await settle();
+      if (!early) {
+        assert.ok(state.labels.includes("Bugs"));
+        now = NOTHING;
+        engine.touch(paseo);
+        await settle();
+      }
+      assert.deepEqual(state.labels, ["mine"]);
+      engine.stop();
+    }
   });
 });

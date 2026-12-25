@@ -2,6 +2,7 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import {
   AUTO_METADATA_KEY,
   desiredLabels,
+  labelsRun,
   planLabels,
   readOurs,
   type AgentFacts,
@@ -113,10 +114,16 @@ export function createLabelEngine(options: {
   let paseo: PaseoApi | undefined;
   let clean = false;
   let running: Promise<void> = Promise.resolve();
+  /** A whole pass with nothing switched on is done: no label of ours is left, so later ones have nothing to do. */
+  let bare = false;
 
   async function pass(api: PaseoApi, removeAll: boolean) {
     const settings = await options.settings();
     if (!settings) return;
+    const idle = !labelsRun(settings.rules, settings.flags);
+    if (idle && bare && !removeAll) return;
+    bare = false;
+    let failed = false;
     const [workspaces, agents] = await Promise.all([
       allWorkspaces(api),
       removeAll ? Promise.resolve(new Map<string, AgentFacts[]>()) : agentsByWorkspace(api),
@@ -135,9 +142,11 @@ export function createLabelEngine(options: {
       try {
         await apply(api, workspace, desired);
       } catch (error) {
+        failed = true;
         options.onError?.(error);
       }
     }
+    bare = idle && !failed;
   }
 
   function schedule(api: PaseoApi, removeAll: boolean, delay: number) {

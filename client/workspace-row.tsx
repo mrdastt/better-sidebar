@@ -7,11 +7,13 @@ import { archiveWorkspace } from "./archive";
 import { ChatRow } from "./chat-row";
 import { BrokenRow, Guided } from "./controls";
 import type { ChatItem } from "./groups";
+import { errorText } from "./error-text";
 import { useNow } from "./clock";
 import { useHover, useLive, useSidebar } from "./context";
 import { useDragHandle } from "./drag";
 import { IconButton } from "./controls";
 import {
+  AwayScope,
   LeadingSlot,
   ProjectStatusVisual,
   ProjectTile,
@@ -27,8 +29,9 @@ import {
   toggled,
   type Workspace,
   statusInset,
-  statusLine,
-  statusStep,
+  shownStatus,
+  statusText,
+  rowLabel,
 } from "./model";
 import { Fold, hoverTransition } from "./motion";
 import { RowBoundary } from "./row-boundary";
@@ -37,9 +40,10 @@ import { MetaRow } from "./row-items";
 import { useHoverCards } from "./floating";
 import { RowCard, useShownWorkspace } from "./row-card";
 import { useAutoFocus } from "./ui/auto-focus";
-import { TYPE } from "./ui/tokens";
-import { ArchiveConfirm, errorText, WorkspaceMenu } from "./row-menu";
-import { useWorkspaceRuntime } from "./runtime";
+import { AWAY_OPACITY } from "./ui/tokens";
+import { HOST_OFFLINE } from "./host-runtime";
+import { ArchiveConfirm, WorkspaceMenu } from "./row-menu";
+import { useAway, useIsOffline, useWorkspaceRuntime } from "./runtime";
 import { useExpanded, useMenu, useRenaming, useSelection, useToggleExpanded } from "./ui-state";
 import { useProjectName, useWorkspace } from "./source";
 
@@ -199,6 +203,8 @@ function Row({
   const selected = useLive((state) => state.activeWorkspace === reference.key);
   const selection = useSelection(reference.key);
   SELECTABLE.set(reference.key, reference);
+  const isOffline = useIsOffline();
+  const away = useAway([workspace.hostId]);
   const archiving = !!workspace.archivingAt;
   // An open menu keeps the row highlighted and its buttons shown, so ⋯ can close it again.
   const hovered = pointer && !rename.renaming && (hover.hovered || menu.open);
@@ -280,225 +286,231 @@ function Row({
   // with the check opening where Archive was pressed. Whatever else Paseo warns about, such as the
   // files of a workspace without a project, is asked in its words before anything is lost.
   const requestArchive = (event?: unknown) => {
+    if (isOffline(workspace.hostId)) return toast.error(HOST_OFFLINE);
     setWarnings([]);
     if (workspace.kind === "worktree" && runtime.unsaved !== false) confirm.show(event);
     else archive(false);
   };
 
   return (
-    <View>
-      {/* Hover is tracked here, not on the Pressable: see useHover. */}
-      <View
-        ref={rowRef}
-        {...(readOnly ? {} : handle)}
-        {...cardHover}
-        onPointerDown={(event) => {
-          if (!readOnly) handle.onPointerDown?.(event);
-          if (cardOn) {
-            cardBlocked.current = true;
-            cards?.hide();
-          }
-        }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${workspace.name}, ${workspace.indicatorLabel ?? ""}`}
-          accessibilityState={{ selected, disabled: archiving }}
-          disabled={archiving}
-          onPress={readOnly ? undefined : selection.selecting ? pick : open}
-          {...(readOnly || selection.selecting ? {} : menu.contextMenu)}
-          {...({ dataSet: { bsRow: reference.key } } as object)}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
-          unstable_pressDelay={touch ? 130 : undefined}
-          style={{
-            minHeight: metrics.rowMinHeight,
-            marginBottom: metrics.rowGap,
-            // Project rows sit under a header already; keep them tighter on pointer layouts.
-            paddingVertical:
-              variant === "project" ? metrics.projectRowPaddingY : metrics.rowPaddingY,
-            paddingLeft: variant === "status" && !underHost ? 16 : 8,
-            paddingRight: metrics.paseo ? 12 : 8,
-            borderRadius: metrics.rowRadius,
-            // Stock's two lines touch: 8 + 20 + 16 + 8.
-            gap: metrics.paseo ? 0 : 4,
-            justifyContent: variant === "status" ? "flex-start" : "center",
-            // The row stays lit while its menu or archive check is open.
-            backgroundColor: pressed || selected || hovered || menu.open || confirm.open ? backdrop : "transparent",
-            ...hoverTransition,
+    <AwayScope hosts={[workspace.hostId]}>
+      <View>
+        {/* Hover is tracked here, not on the Pressable: see useHover. */}
+        <View
+          ref={rowRef}
+          {...(readOnly ? {} : handle)}
+          {...cardHover}
+          onPointerDown={(event) => {
+            if (!readOnly) handle.onPointerDown?.(event);
+            if (cardOn) {
+              cardBlocked.current = true;
+              cards?.hide();
+            }
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-            {selection.selecting ? (
-              <LeadingSlot>
-                <Icon
-                  name={selection.selected ? "SquareCheck" : "Square"}
-                  size={14}
-                  color={selection.selected ? theme.colors.accent : palette.chevron}
-                />
-              </LeadingSlot>
-            ) : fold && (hovered || (touch && fold.folded)) && !archiving ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${fold.folded ? "Show" : "Hide"} chats of ${workspace.name}`}
-                accessibilityState={{ expanded: !fold.folded }}
-                onPress={fold.toggle}
-                hitSlop={4}
-              >
+          <Pressable
+            accessibilityRole={selection.selecting ? "checkbox" : "button"}
+            accessibilityLabel={rowLabel(workspace, away)}
+            accessibilityState={{ selected: selection.selecting ? undefined : selected, disabled: archiving }}
+            // The browser gets this one only by its own name.
+            aria-checked={selection.selecting ? selection.selected : undefined}
+            disabled={archiving}
+            onPress={readOnly ? undefined : selection.selecting ? pick : open}
+            {...(readOnly || selection.selecting ? {} : menu.contextMenu)}
+            {...({ dataSet: { bsRow: reference.key } } as object)}
+            onPressIn={() => setPressed(true)}
+            onPressOut={() => setPressed(false)}
+            unstable_pressDelay={touch ? 130 : undefined}
+            style={{
+              minHeight: metrics.rowMinHeight,
+              marginBottom: metrics.rowGap,
+              // Project rows sit under a header already; keep them tighter on pointer layouts.
+              paddingVertical:
+                variant === "project" ? metrics.projectRowPaddingY : metrics.rowPaddingY,
+              paddingLeft: variant === "status" && !underHost ? 16 : 8,
+              paddingRight: metrics.paseo ? 12 : 8,
+              borderRadius: metrics.rowRadius,
+              // Stock's two lines touch: 8 + 20 + 16 + 8.
+              gap: metrics.paseo ? 0 : 4,
+              opacity: away ? AWAY_OPACITY : 1,
+              justifyContent: variant === "status" ? "flex-start" : "center",
+              // The row stays lit while its menu or archive check is open.
+              backgroundColor: pressed || selected || hovered || menu.open || confirm.open ? backdrop : "transparent",
+              ...hoverTransition,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+              {selection.selecting ? (
                 <LeadingSlot>
                   <Icon
-                    name={fold.folded ? "ChevronRight" : "ChevronDown"}
+                    name={selection.selected ? "SquareCheck" : "Square"}
                     size={14}
-                    color={palette.chevron}
+                    color={selection.selected ? theme.colors.accent : palette.chevron}
                   />
                 </LeadingSlot>
-              </Pressable>
-            ) : variant === "status" && !archiving ? null : (variant === "single" || tileLead) &&
-              !archiving ? (
-              <ProjectStatusVisual
-                viewKey={viewKey}
-                name={projectName}
-                indicator={workspace.indicator}
+              ) : fold && (hovered || (touch && fold.folded)) && !archiving ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${fold.folded ? "Show" : "Hide"} chats of ${workspace.name}`}
+                  accessibilityState={{ expanded: !fold.folded }}
+                  onPress={fold.toggle}
+                  hitSlop={4}
+                >
+                  <LeadingSlot>
+                    <Icon
+                      name={fold.folded ? "ChevronRight" : "ChevronDown"}
+                      size={14}
+                      color={palette.chevron}
+                    />
+                  </LeadingSlot>
+                </Pressable>
+              ) : variant === "status" && !archiving ? null : (variant === "single" || tileLead) &&
+                !archiving ? (
+                <ProjectStatusVisual
+                  viewKey={viewKey}
+                  name={projectName}
+                  indicator={workspace.indicator}
+                  backdrop={backdrop}
+                />
+              ) : (
+                <StatusIndicator
+                  indicator={workspace.indicator}
+                  loading={archiving}
+                  onPress={readOnly ? undefined : open}
+                />
+              )}
+              {projectIcon && !tileLead ? (
+                <View style={{ height: metrics.line.row, justifyContent: "center" }}>
+                  <ProjectTile viewKey={viewKey} name={projectName} size={metrics.paseo ? 14 : metrics.tile} />
+                </View>
+              ) : null}
+              {rename.renaming ? (
+                <RenameInput
+                  reference={reference}
+                  initial={workspace.title ?? workspace.name}
+                  done={rename.stop}
+                />
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  style={
+                    metrics.paseo
+                      ? {
+                          flex: 1,
+                          minWidth: 0,
+                          color: theme.colors.foreground,
+                          fontSize: metrics.font.row,
+                          lineHeight: metrics.line.row,
+                          opacity: hovered ? 1 : 0.76,
+                        }
+                      : {
+                          flex: 1,
+                          minWidth: 72,
+                          color: selected ? theme.colors.foreground : palette.text2,
+                          fontSize: metrics.font.row,
+                          lineHeight: metrics.line.row,
+                        }
+                  }
+                >
+                  {displayTitle(workspace, preferences.values.titleSource)}
+                </Text>
+              )}
+              {showLabels && labelsRight ? (
+                <RowLabels names={workspace.labels} inline />
+              ) : null}
+              <Trailing
+                workspace={workspace}
+                showActions={hovered && !archiving && !readOnly}
+                besideLabels={showLabels && labelsRight}
+                menuOpen={menu.open}
                 backdrop={backdrop}
+                onArchive={requestArchive}
+                onMenu={menu.toggle}
               />
-            ) : (
-              <StatusIndicator
-                indicator={workspace.indicator}
-                loading={archiving}
-                onPress={readOnly ? undefined : open}
-              />
-            )}
-            {projectIcon && !tileLead ? (
-              <View style={{ height: 20, justifyContent: "center" }}>
-                <ProjectTile viewKey={viewKey} name={projectName} size={metrics.paseo ? 14 : metrics.tile} />
-              </View>
-            ) : null}
-            {rename.renaming ? (
-              <RenameInput
-                reference={reference}
-                initial={workspace.title ?? workspace.name}
-                done={rename.stop}
-              />
-            ) : (
-              <Text
-                numberOfLines={1}
-                style={
-                  metrics.paseo
-                    ? {
-                        flex: 1,
-                        minWidth: 0,
-                        color: theme.colors.foreground,
-                        fontSize: metrics.font.row,
-                        lineHeight: metrics.line.row,
-                        opacity: hovered ? 1 : 0.76,
-                      }
-                    : {
-                        flex: 1,
-                        minWidth: 72,
-                        color: selected ? theme.colors.foreground : palette.text2,
-                        fontSize: metrics.font.row,
-                        lineHeight: metrics.line.row,
-                      }
+            </View>
+            {metrics.paseo ? (
+              <MetaRow
+                workspace={workspace}
+                runtime={runtime}
+                projectName={projectName}
+                viewKey={viewKey}
+                // A single row or a row with the project tile already shows its project, unless
+                // stock's Project item is on.
+                underProject={
+                  variant === "project" || variant === "single" || (projectIcon && !values.rowItems.project)
                 }
-              >
-                {displayTitle(workspace, preferences.values.titleSource)}
-              </Text>
-            )}
-            {showLabels && labelsRight ? (
-              <RowLabels names={workspace.labels} inline />
+                // As stock: the machine shows wherever no machine heading names it.
+                hostLabel={underHost ? undefined : hosts.label(workspace.hostId)}
+                variant={variant}
+                inset={variant === "status" ? 0 : metrics.slot + 8}
+                labels={
+                  showLabels && !labelsRight ? (
+                    <RowLabels names={workspace.labels} />
+                  ) : undefined
+                }
+              />
             ) : null}
-            <Trailing
-              workspace={workspace}
-              showActions={hovered && !archiving && !readOnly}
-              besideLabels={showLabels && labelsRight}
-              menuOpen={menu.open}
-              backdrop={backdrop}
-              onArchive={requestArchive}
-              onMenu={menu.toggle}
-            />
-          </View>
-          {metrics.paseo ? (
-            <MetaRow
-              workspace={workspace}
-              runtime={runtime}
-              projectName={projectName}
-              viewKey={viewKey}
-              // A single row or a row with the project tile already shows its project, unless
-              // stock's Project item is on.
-              underProject={
-                variant === "project" || variant === "single" || (projectIcon && !values.rowItems.project)
-              }
-              // As stock: the machine shows wherever no machine heading names it.
-              hostLabel={underHost ? undefined : hosts.label(workspace.hostId)}
-              variant={variant}
-              inset={variant === "status" ? 0 : metrics.slot + 8}
-              labels={
-                showLabels && !labelsRight ? (
-                  <RowLabels names={workspace.labels} />
-                ) : undefined
-              }
-            />
-          ) : null}
-          <WorkspaceStatusLine workspace={workspace} inset={statusInset(variant, projectIcon, metrics)} />
-        </Pressable>
+            <WorkspaceStatusLine workspace={workspace} away={away} inset={statusInset(variant, projectIcon, metrics)} />
+          </Pressable>
+        </View>
+        {menu.open ? (
+          <WorkspaceMenu
+            workspace={workspace}
+            reference={reference}
+            onArchive={requestArchive}
+            onRename={rename.start}
+            onSelect={() => selection.start(reference)}
+            close={menu.close}
+          />
+        ) : null}
+        {confirm.open ? (
+          <ArchiveConfirm
+            name={workspace.name}
+            warnings={warnings}
+            onConfirm={() => archive(warnings.length > 0)}
+            close={confirm.close}
+          />
+        ) : null}
       </View>
-      {menu.open ? (
-        <WorkspaceMenu
-          workspace={workspace}
-          reference={reference}
-          onArchive={requestArchive}
-          onRename={rename.start}
-          onSelect={() => selection.start(reference)}
-          close={menu.close}
-        />
-      ) : null}
-      {confirm.open ? (
-        <ArchiveConfirm
-          name={workspace.name}
-          warnings={warnings}
-          onConfirm={() => archive(warnings.length > 0)}
-          close={confirm.close}
-        />
-      ) : null}
-    </View>
+    </AwayScope>
   );
 }
 
+const STATUS_ICON = { working: "Activity", waiting: "Clock", done: "Check", stopped: "CirclePause" } as const;
+
 /**
  * What a chat in the workspace is doing, when a plugin wrote it into the workspace's metadata
- * (`STATUS_KEYS`): a dot while it works, a check once done, a pause
- * mark when it stopped; the step as "3/5". Nothing when there is no status.
+ * (`STATUS_KEYS`), drawn as Paseo draws a badge under a row. The row's own label reads it out.
+ * Nothing when there is no status.
  */
-function WorkspaceStatusLine({ workspace, inset }: { workspace: Workspace; inset: number }) {
+function WorkspaceStatusLine({ workspace, away, inset }: { workspace: Workspace; away: boolean; inset: number }) {
   const { theme, palette, metrics } = useSidebar();
-  const status = statusLine(workspace.metadata);
+  const status = shownStatus(workspace.metadata, away);
   if (!status) return null;
-  const step = statusStep(status);
-  const text = { fontSize: metrics.font.meta, lineHeight: metrics.line.meta };
-  const word = status.state === "done" ? "Done" : status.state === "stopped" ? "Stopped" : "Working";
+  const color =
+    status.state === "working"
+      ? palette.line.running
+      : status.state === "done"
+        ? palette.line.success
+        : theme.colors.foregroundMuted;
   return (
-    <View
-      accessible
-      accessibilityLabel={`${word}: ${status.text}${step ? `, step ${step.replace("/", " of ")}` : ""}`}
-      style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0, paddingLeft: inset }}
-    >
-      {status.state === "working" ? (
-        <View style={{ width: 10, alignItems: "center" }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.accent }} />
-        </View>
-      ) : (
-        <Icon
-          name={status.state === "done" ? "Check" : "CirclePause"}
-          size={10}
-          color={status.state === "done" ? theme.colors.statusSuccess : palette.extraMuted}
-        />
-      )}
-      <Text numberOfLines={1} style={{ ...text, flexShrink: 1, color: palette.extraMuted }}>
-        {status.text}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0, paddingLeft: inset }}>
+      {/* A box of its own: beside a long text the icon would shrink. */}
+      <View style={{ width: 12, flexShrink: 0 }}>
+        <Icon name={STATUS_ICON[status.state]} size={12} color={color} />
+      </View>
+      <Text
+        numberOfLines={1}
+        style={{
+          flexShrink: 1,
+          color,
+          fontSize: metrics.font.meta,
+          lineHeight: metrics.line.meta,
+          fontVariant: ["tabular-nums"],
+        }}
+      >
+        {statusText(status)}
       </Text>
-      {step ? (
-        <Text style={{ ...text, color: palette.extraMuted, fontVariant: ["tabular-nums"] }}>{step}</Text>
-      ) : null}
     </View>
   );
 }
@@ -526,12 +538,12 @@ function Trailing({
   onArchive: () => void;
   onMenu: () => void;
 }) {
-  const { touch, readOnly } = useSidebar();
+  const { touch, readOnly, metrics } = useSidebar();
   const more = `More actions for ${workspace.name}`;
 
   if (touch && !readOnly)
     return (
-      <View style={{ minHeight: 20, minWidth: 18, alignItems: "flex-end" }}>
+      <View style={{ minHeight: metrics.line.row, minWidth: 18, alignItems: "flex-end" }}>
         <IconButton
           icon="MoreVertical"
           label={more}
@@ -549,7 +561,7 @@ function Trailing({
     <View
       style={{
         position: "relative",
-        minHeight: 20,
+        minHeight: metrics.line.row,
         minWidth: besideLabels ? ACTIONS_WIDTH : undefined,
         alignItems: "flex-end",
         flexShrink: 0,
@@ -557,7 +569,7 @@ function Trailing({
     >
       <TrailingValue workspace={workspace} />
       {showActions ? (
-        <View style={{ position: "absolute", top: 0, right: 0, height: 20, flexDirection: "row" }}>
+        <View style={{ position: "absolute", top: 0, right: 0, height: metrics.line.row, flexDirection: "row" }}>
           <Scrim color={backdrop} width={besideLabels ? 6 : 26} />
           <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: backdrop }}>
             <IconButton
@@ -619,7 +631,7 @@ function TrailingValue({ workspace }: { workspace: Workspace }) {
   if (trailing === "diff" && workspace.diffStat)
     return (
       <View
-        style={{ flexDirection: "row", gap: 4, height: 20, alignItems: "center", minWidth: 18 }}
+        style={{ flexDirection: "row", gap: 4, height: metrics.line.row, alignItems: "center", minWidth: 18 }}
       >
         <Text style={{ ...text, color: theme.colors.statusSuccess }}>
           {`+${compactNumber(workspace.diffStat.additions)}`}
@@ -632,14 +644,15 @@ function TrailingValue({ workspace }: { workspace: Workspace }) {
   return null;
 }
 
-/** A left-to-right fade into the row backdrop, so hover buttons cover the title end cleanly. */
 /** Archive and ⋮ with their margins. */
 const ACTIONS_WIDTH = 37;
 
+/** A left-to-right fade into the row backdrop, so hover buttons cover the title end cleanly. */
 function Scrim({ color, width }: { color: string; width: number }) {
+  const { metrics } = useSidebar();
   const steps = [0.15, 0.35, 0.55, 0.75, 0.9, 1];
   return (
-    <View style={{ flexDirection: "row", width, height: 20 }} pointerEvents="none">
+    <View style={{ flexDirection: "row", width, height: metrics.line.row }} pointerEvents="none">
       {steps.map((opacity) => (
         <View key={opacity} style={{ flex: 1, backgroundColor: color, opacity }} />
       ))}
@@ -656,9 +669,10 @@ function RenameInput({
   initial: string;
   done: () => void;
 }) {
-  const { theme } = useSidebar();
+  const { theme, metrics } = useSidebar();
   const paseo = usePaseo();
   const toast = useToast();
+  const isOffline = useIsOffline();
   const focus = useAutoFocus();
   const [draft, setDraft] = useState(initial);
   // A ref, not state: Escape is followed at once by a blur, which must not save.
@@ -669,6 +683,10 @@ function RenameInput({
     done();
     const next = draft.trim();
     if (!save || next === initial) return;
+    if (isOffline(reference.hostId)) {
+      toast.error(HOST_OFFLINE);
+      return;
+    }
     paseo.workspaces
       .ref(reference)
       .setTitle(next.length > 0 ? next : null)
@@ -689,11 +707,11 @@ function RenameInput({
       style={{
         flex: 1,
         minWidth: 0,
-        height: 20,
+        height: metrics.line.row,
         padding: 0,
         color: theme.colors.foreground,
-        fontSize: TYPE.row.size,
-        lineHeight: TYPE.row.line,
+        fontSize: metrics.font.row,
+        lineHeight: metrics.line.row,
       }}
     />
   );

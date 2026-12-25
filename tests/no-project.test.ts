@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { archiveWorkspace } from "../client/archive";
+import { archiveSeveral, archiveWorkspace } from "../client/archive";
+import { errorText } from "../client/error-text";
 import { allowedRowKeys, buildTree, treeDisclosures, treeIsEmpty, type RowItem, type TreeInput } from "../client/groups";
 import { keys, type ListState } from "../client/layout";
 import { isVisible, type Workspace } from "../client/model";
@@ -227,6 +228,29 @@ describe("archiving", () => {
   it("reports an error, and an older Paseo without warnings as archived", async () => {
     await assert.rejects(archiveWorkspace({ archive: async () => ({ error: "Busy" }) }), /Busy/);
     assert.deepEqual(await archiveWorkspace({ archive: async () => ({ error: null }) }), []);
+  });
+
+  it("archives several, and names the ones that failed or were refused", async () => {
+    const wrapped = "Request failed: The folder is busy requestType=workspace.archive.request code=handler_error";
+    const handles: Record<string, Parameters<typeof archiveWorkspace>[0]> = {
+      good: { archive: async () => ({ error: null }) },
+      broken: { archive: async () => Promise.reject(new Error(wrapped)) },
+      asks: handle(),
+      fine: { archive: async () => ({ error: null }) },
+    };
+    assert.deepEqual(await archiveSeveral(Object.keys(handles), (name) => handles[name]!, false), [
+      { ref: "broken", warnings: [], error: "The folder is busy" },
+      { ref: "asks", warnings: [sentence], error: null },
+    ]);
+  });
+});
+
+describe("errorText", () => {
+  it("leaves out an id at the end, and nothing else", () => {
+    assert.equal(errorText(new Error(`Workspace not found: wks_${"1a".repeat(8)}`)), "Workspace not found");
+    assert.equal(errorText("Request failed: Agent not found: 00000000-1111-2222-3333-444444444444 requestType=a.b code=c"), "Agent not found");
+    for (const kept of ["Can't read: package_name", "Unknown branch: fix_login", "Folder is busy: /srv/wks_1/a.txt", "Port in use: 6767"])
+      assert.equal(errorText(kept), kept);
   });
 });
 

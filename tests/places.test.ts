@@ -200,9 +200,9 @@ describe("every view agrees on a space with one workspace and one chat", () => {
   });
 
   it("opening the chat stays in its space; opening another workspace goes to its own", () => {
-    assert.equal(spaceToShow(spaces, places, facts, "b", w1.key, [c1, c2]), undefined);
-    assert.equal(spaceToShow(spaces, places, facts, "b", w2.key), "a");
-    assert.equal(spaceToShow(spaces, places, facts, "a", w3.key), "b");
+    assert.equal(spaceToShow(spaces, places, facts.rows, "b", w1.key, [c1, c2]), undefined);
+    assert.equal(spaceToShow(spaces, places, facts.rows, "b", w2.key), "a");
+    assert.equal(spaceToShow(spaces, places, facts.rows, "a", w3.key), "b");
   });
 
   it("leaves out a chat whose workspace the filters hide", () => {

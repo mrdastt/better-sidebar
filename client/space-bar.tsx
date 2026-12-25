@@ -12,7 +12,7 @@ import { spaceBarLook } from "./space-bar-model";
 import { SpaceEditMenu } from "./space-switcher";
 import { useMenu, useOpenMenuSuffix } from "./ui-state";
 import { duration, easing, radius, TYPE } from "./ui/tokens";
-import { prefersReducedMotion } from "./web";
+import { ignoreLiftClick, prefersReducedMotion } from "./web";
 
 const web = Platform.OS === "web";
 const still = prefersReducedMotion();
@@ -197,6 +197,7 @@ function SpaceItem({
       onPressOut={() => {
         if (!held.current) return;
         held.current = false;
+        ignoreLiftClick();
         setTimeout(() => menu.show(), 0);
       }}
       // Touch gets the long-press only: Android web also fires contextmenu on a long-press.

@@ -27,6 +27,7 @@ import {
   listKeys,
   mergeOrder,
   orderItems,
+  PINNED_SORT,
   resolveSort,
   sortByRank,
   type OrderState,
@@ -77,6 +78,27 @@ export type Entry<P extends Item, T extends RowItem> =
 export const isNoProject = (entry: { type: string; block?: { viewKey: string } }) =>
   entry.block?.viewKey === NO_PROJECT;
 
+/** What files a project's block in a group: one ref for each machine it covers. */
+export const projectRefs = (block: { viewKey: string; projects: readonly Item[] }): GroupRef[] =>
+  block.projects.map(({ hostId }) => ({ kind: "project", hostId, viewKey: block.viewKey }));
+
+/** The kinds of what a group holds; a project on two machines is one. */
+export const heldByGroup = (group: Pick<Group, "items">): string[] => [
+  ...new Map(group.items.map((item) => [item.kind === "project" ? item.viewKey : refKey(item), item.kind])).values(),
+];
+
+export const heldBySpace = (space: Pick<Space, "groupIds" | "projectKeys" | "items">): string[] => [
+  ...space.groupIds.map(() => "group"),
+  ...space.projectKeys.map(() => "project"),
+  ...space.items.map((item) => item.kind),
+];
+
+/** What Delete asks about a group or Space that holds something: nothing in it goes with it. */
+export function deleteQuestion(name: string, held: readonly string[]): string {
+  const word = held.every((kind) => kind === held[0]) ? held[0] : "item";
+  return `Delete ${name}? Its ${held.length} ${word}${held.length === 1 ? " stays" : "s stay"} in the sidebar.`;
+}
+
 /** The workspaces an entry stands for. */
 const entryRowKeys = <P extends Item, T extends RowItem>(entry: Entry<P, T>): string[] =>
   entry.type === "row"
@@ -87,6 +109,19 @@ const entryRowKeys = <P extends Item, T extends RowItem>(entry: Entry<P, T>): st
           ...entry.items.map((item) => item.key),
           ...(entry.children ?? []).flatMap(entryRowKeys),
         ];
+
+/** The machines of the workspaces under these entries. */
+export const entryHosts = <P extends Item, T extends RowItem>(entries: readonly Entry<P, T>[]): string[] => [
+  ...new Set(
+    entries.flatMap((entry): string[] =>
+      entry.type === "chat"
+        ? [entry.chat.hostId]
+        : entry.type === "row"
+          ? [entry.row.hostId]
+          : [...entry.items.map((item) => item.hostId), ...entryHosts(entry.children ?? [])],
+    ),
+  ),
+];
 
 /** Fold, count and most urgent status, shared by every node with a heading. */
 interface Heading {
@@ -193,20 +228,20 @@ export function allowedRowKeys<T extends RowItem>(
 /**
  * Where to go so the open workspace shows: `undefined` when it already does (or is unknown),
  * else the first space that holds it, else one that holds a chat of it, else null for All.
- * `chats` are the workspace's own; a space that shows one of them shows enough to stay.
+ * `rows` are all workspaces, pinned too; `chats` are the workspace's own; a space that shows one of them shows enough to stay.
  */
 export function spaceToShow<T extends RowItem>(
   spaces: readonly Space[],
   places: Places,
-  facts: Pick<ProjectFacts<T>, "rows">,
+  rows: ProjectFacts<T>["rows"],
   activeSpace: string | null,
   rowKey: string,
   chats: readonly { hostId: string; id: string }[] = [],
 ): string | null | undefined {
   const current = currentSpace(spaces, activeSpace);
   if (!current) return undefined;
-  for (const [viewKey, rows] of facts.rows) {
-    const row = rows.find((item) => item.key === rowKey);
+  for (const [viewKey, items] of rows) {
+    const row = items.find((item) => item.key === rowKey);
     if (!row) continue;
     const home = { hostId: row.hostId, id: row.id, viewKey };
     const ids = [
@@ -342,15 +377,22 @@ export function buildTree<P extends Item, T extends RowItem>(
     hostId: string | null,
     options: { skip: (row: T) => boolean; scope?: string; tag: boolean; orderKey?: string },
   ): Entry<P, T> | null => {
-    const refs =
-      hostId === null
-        ? input.projects.filter((p) => p.viewKey === viewKey).map((p) => p.ref)
-        : (refsOf.get(hostViewKey(hostId, viewKey)) ?? []);
-    if (refs.length === 0) return null;
-    const listed = (facts.rows.get(viewKey) ?? []).filter(
-      (row) => (hostId === null || row.hostId === hostId) && !options.skip(row),
-    );
+    const all = facts.rows.get(viewKey) ?? [];
+    const listed = all.filter((row) => (hostId === null || row.hostId === hostId) && !options.skip(row));
     if (listed.length === 0) return null;
+    // A merged block leaves out the machines whose rows are all listed elsewhere; one that has no
+    // rows of the project yet comes last.
+    const here = new Set(listed.map((row) => row.hostId));
+    const elsewhere = new Set(all.map((row) => row.hostId).filter((id) => !here.has(id)));
+    const merged = () => {
+      const refs = input.projects.filter((p) => p.viewKey === viewKey).map((p) => p.ref);
+      return [
+        ...refs.filter((ref) => here.has(ref.hostId)),
+        ...refs.filter((ref) => !here.has(ref.hostId) && !elsewhere.has(ref.hostId)),
+      ];
+    };
+    const refs = hostId === null ? merged() : (refsOf.get(hostViewKey(hostId, viewKey)) ?? []);
+    if (refs.length === 0) return null;
     const items = orderItems(listed, listKeys.rows(viewKey), ordering, {
       keyOf: (row) => row.key,
       rowKeysOf: (row) => [row.key],
@@ -530,6 +572,38 @@ export function buildTree<P extends Item, T extends RowItem>(
     machines: [],
     ungrouped: rest.length > 0 ? { ...heading(keys.ungrouped, rest), entries: rest } : null,
   };
+}
+
+/**
+ * One list's keys in its current order, with everything a space hides: `input` is the sidebar
+ * past all filters. Groups' own items aren't here, as a group holds their order itself.
+ */
+export function wholeList<P extends Item, T extends RowItem>(
+  listKey: string,
+  input: TreeInput<P, T>,
+  pinned: readonly T[],
+  state: ListState,
+): string[] {
+  const { ordering } = input;
+  const row = { keyOf: (item: T) => item.key, rowKeysOf: (item: T) => [item.key] };
+  if (listKey === listKeys.pinned)
+    return orderItems(pinned, listKey, ordering, { ...row, fallback: PINNED_SORT }).map((ref) => ref.key);
+  if (listKey === listKeys.groups)
+    return mergeOrder(ordering.order[listKey], input.groups.map((group) => group.id));
+  if (listKey === listKeys.machines) {
+    const hosts = [...new Set(input.projects.map(({ ref }) => ref.hostId))].sort(state.compareHosts);
+    return (input.machineOrder ?? "manual") === "manual" ? mergeOrder(ordering.order[listKey], hosts) : hosts;
+  }
+  for (const [viewKey, rows] of input.facts.rows)
+    if (listKey === listKeys.rows(viewKey)) return orderItems(rows, listKey, ordering, row).map((ref) => ref.key);
+  const tree = buildTree({ ...input, activeSpace: null, spaceChats: [] }, state);
+  const lists = tree.ungrouped ? [{ hostId: null, entries: tree.ungrouped.entries }] : tree.machines;
+  return lists
+    .filter((list) => listKey === listKeys.projects(list.hostId))
+    .flatMap((list) => list.entries)
+    .filter((entry) => !isNoProject(entry))
+    .flatMap((entry) => [entry, ...(entry.type === "project" ? (entry.children ?? []) : [])])
+    .map((entry) => entry.orderKey);
 }
 
 /** Every fold in the tree: machines, groups, Ungrouped and projects, once each. */

@@ -5,12 +5,17 @@ import type { Group, Space } from "../shared/preferences";
 import {
   allowedRowKeys,
   buildTree,
+  wholeList,
   hiddenBySpace,
   type ChatItem,
   currentSpace,
+  deleteQuestion,
   groupOf,
+  heldByGroup,
+  heldBySpace,
   moveToGroup,
   newId,
+  projectRefs,
   restrictRows,
   spaceToShow,
   treeDisclosures,
@@ -20,6 +25,8 @@ import {
   type RowItem,
   type TreeInput,
 } from "../client/groups";
+import { listKeys, placeBefore, writeOrder } from "../client/order";
+import { RuntimeStore } from "../client/runtime-store";
 import type { ListState } from "../client/layout";
 import { placesOf } from "../client/places";
 import type { OrderState } from "../client/order";
@@ -106,6 +113,66 @@ function input(
     ...patch,
   };
 }
+
+describe("wholeList", () => {
+  const space = { id: "s", name: "S", color: "auto" as const, groupIds: [], projectKeys: ["c"], items: [] };
+  const inSpace = (patch: Parameters<typeof input>[0] = {}) => input({ spaces: [space], activeSpace: "s", ...patch });
+
+  it("gives a machine's projects, also the ones the space hides", () => {
+    assert.deepEqual(wholeList(listKeys.projects(H1), inSpace(), [], state()), [`project:${H1}:a`, `project:${H1}:b`]);
+    const merged = wholeList(listKeys.projects(null), inSpace({ view: "default" }), [], state({ groupHosts: false }));
+    assert.deepEqual(merged, ["project:a", "project:b", "project:c"]);
+  });
+  it("gives a project's rows on every machine, in the list's own sort", () => {
+    const sorted = inSpace({ ordering: ordering({ sorts: { [listKeys.rows("a")]: "recent" } }) });
+    assert.deepEqual(wholeList(listKeys.rows("a"), sorted, [], state()), [w3.key, w2.key, w1.key]);
+  });
+  it("gives every pin, newest first until dragged", () => {
+    assert.deepEqual(wholeList(listKeys.pinned, inSpace(), [w5, w1], state()), [w5.key, w1.key]);
+  });
+});
+
+describe("a drag keeps the saved place of everything it doesn't show", () => {
+  // Every machine answered: what its list of workspaces doesn't name is no reason to forget a key.
+  const store = new RuntimeStore();
+  store.keepWorkspaces(H1, new Set(["w1", "w2", "w4"]));
+  store.keepWorkspaces(H2, new Set(["w3", "w5", "w6"]));
+  const drag = (listKey: string, saved: string[], patch: Parameters<typeof input>[0], move: [string, string]) => {
+    const order = { [listKey]: saved };
+    const whole = wholeList(listKey, input({ ...patch, ordering: ordering({ order }) }), [], state());
+    const shown = placeBefore(whole, ...move);
+    return writeOrder(order, listKey, shown, { all: whole, gone: (key) => store.workspaceGone(key) })[listKey];
+  };
+  const [a, b] = [`project:${H1}:a`, `project:${H1}:b`];
+
+  it("a project in a group", () => {
+    const groups: Group[] = [{ id: "g", name: "G", color: "auto", items: [{ kind: "project", hostId: H1, viewKey: "filed" }] }];
+    const more = {
+      groups,
+      projects: [...projects, project(H1, "pf", "filed")],
+      facts: { rows: new Map([...rows, ["filed", [ref(H1, "w1")]]]), indicators: new Map() },
+    };
+    const filed = `project:${H1}:filed`;
+    assert.deepEqual(drag(listKeys.projects(H1), [a, filed, b], more, [b, a]), [b, filed, a]);
+  });
+  it("a chat in a Space", () => {
+    const chat = `chat:${H1}:c1`;
+    assert.deepEqual(drag(listKeys.projects(H1), [a, chat, b], {}, [b, a]), [b, chat, a]);
+  });
+  it("a project without a workspace", () => {
+    const empty = `project:${H1}:empty`;
+    const more = { projects: [...projects, project(H1, "pe", "empty")] };
+    assert.deepEqual(drag(listKeys.projects(H1), [a, empty, b], more, [b, a]), [b, empty, a]);
+  });
+  it("a machine without projects", () => {
+    store.keepWorkspaces("h3", new Set());
+    assert.deepEqual(drag(listKeys.machines, [H1, "h3", H2], {}, [H2, H1]), [H2, "h3", H1]);
+  });
+  it("but forgets a workspace its machine has no more", () => {
+    const key = listKeys.rows("a");
+    assert.deepEqual(drag(key, [w1.key, "h1:old", w2.key, w3.key], { facts: { rows, indicators: new Map() } }, [w3.key, w1.key]), [w3.key, w1.key, w2.key]);
+  });
+});
 
 type E = Entry<{ key: string; hostId: string }, RowItem>;
 /** Entries as short text: `a(2)` a block with two rows, `a=w3` a single row, `row=w5`. */
@@ -619,6 +686,26 @@ describe("sub-projects in the tree", () => {
   });
 });
 
+describe("a project on two machines, in one block", () => {
+  const block = (groups: Group[]) => {
+    const tree = buildTree(input({ view: "default", groups }), state({ groupHosts: false }));
+    const entries = tree.ungrouped?.entries ?? [];
+    return entries.find((entry) => entry.type === "project" && entry.block.viewKey === "a");
+  };
+  const filed = (entry: ReturnType<typeof block>) => (entry?.type === "project" ? projectRefs(entry.block) : []);
+
+  it("is filed in a group whole", () => {
+    const refs = filed(block([group("g", [])]));
+    assert.deepEqual(refs.map((ref) => ref.hostId), [H1, H2]);
+    const groups = refs.reduce((list, ref) => moveToGroup(list, ref, "g"), [group("g", [])]);
+    assert.equal(block(groups), undefined);
+  });
+  it("is filed with the rest of it when one machine's part is in a group already", () => {
+    const half = group("g", [{ kind: "project", hostId: H1, viewKey: "a" }]);
+    assert.deepEqual(filed(block([half])).map((ref) => ref.hostId), [H2]);
+  });
+});
+
 describe("space for the open workspace", () => {
   const facts = { rows, indicators: status() };
   const spaces: Space[] = [
@@ -627,19 +714,39 @@ describe("space for the open workspace", () => {
   ];
 
   it("stays when the workspace is in the current space or no space is on", () => {
-    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", w1.key), undefined);
-    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, null, w4.key), undefined);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts.rows, "s1", w1.key), undefined);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts.rows, null, w4.key), undefined);
   });
 
   it("switches to the first space that holds it", () => {
-    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", w4.key), "s2");
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts.rows, "s1", w4.key), "s2");
   });
 
   it("switches to All when no space holds it", () => {
-    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", w5.key), null);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts.rows, "s1", w5.key), null);
   });
 
   it("waits for a workspace it does not know yet", () => {
-    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts, "s1", "h9:nope"), undefined);
+    assert.equal(spaceToShow(spaces, placesOf(spaces, []), facts.rows, "s1", "h9:nope"), undefined);
+  });
+});
+
+describe("deleting a group or Space", () => {
+  it("says what stays: a kind of its own by name, a mix as items, a project on two machines once", () => {
+    const row = (workspaceId: string) => ({ kind: "workspace" as const, hostId: "a", workspaceId });
+    const project = (hostId: string) => ({ kind: "project" as const, hostId, viewKey: "shop" });
+    assert.equal(
+      deleteQuestion("Shop", heldByGroup({ items: [row("1"), row("2")] })),
+      "Delete Shop? Its 2 workspaces stay in the sidebar.",
+    );
+    assert.equal(
+      deleteQuestion("Shop", heldByGroup({ items: [project("a"), project("b")] })),
+      "Delete Shop? Its 1 project stays in the sidebar.",
+    );
+    assert.equal(
+      deleteQuestion("Work", heldBySpace({ groupIds: ["g"], projectKeys: ["p"], items: [row("1")] })),
+      "Delete Work? Its 3 items stay in the sidebar.",
+    );
+    assert.deepEqual(heldBySpace({ groupIds: [], projectKeys: [], items: [] }), []);
   });
 });

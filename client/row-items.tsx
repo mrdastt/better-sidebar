@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { openExternalUrl } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import type { SidebarPreferences } from "../shared/preferences";
+import { errorText } from "./error-text";
 import { useHover, useSidebar, type SidebarContextValue } from "./context";
 import { NO_PROJECT } from "../shared/no-project";
 import { ChecksGlyph, NoProjectIcon, ProjectTile } from "./indicators";
@@ -213,7 +214,9 @@ export function MetaRow(context: Omit<ItemContext, "sidebar">) {
   const parts = ROW_ITEMS.flatMap((item) => {
     if (!item.enabled(sidebar.preferences.values) || (item.id === "machine" && !multiHost)) return [];
     const node = item.render(full);
-    return node ? [{ id: item.id, shrink: item.shrink, node }] : [];
+    // As stock: the machine's name gives way before the labels do.
+    const shrink = item.id === "machine" && context.labels ? 100 : item.shrink;
+    return node ? [{ id: item.id, shrink, node }] : [];
   });
   if (parts.length === 0) return null;
   return (
@@ -291,9 +294,7 @@ function PullRequestItem({
       onHoverIn={hover.onHoverIn}
       onHoverOut={hover.onHoverOut}
       onPress={() => {
-        openExternalUrl(url).catch((error: unknown) =>
-          toast.error(error instanceof Error ? error.message : String(error)),
-        );
+        openExternalUrl(url).catch((error: unknown) => toast.error(errorText(error)));
       }}
       style={({ pressed }) => ({
         flexDirection: "row",

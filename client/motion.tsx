@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { prefersReducedMotion } from "./web";
@@ -251,12 +251,16 @@ export function FadeIn({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** Running marks below stand still: their machine is away. */
+export const StillContext = createContext(false);
+
 /**
  * The running mark: the dot inside a faint ring, with a brighter half arc turning round it once
  * every 1.4 s. Web turns it in CSS; the app turns every arc on one shared native-driver loop.
- * Under reduced motion the arc stands still.
+ * Under reduced motion, and on a machine that is away, the arc stands still.
  */
 export function RunningArc({ color, size }: { color: string; size: number }) {
+  const stands = useContext(StillContext);
   const outer = Math.round(size * runningArc.ring);
   const dot = Math.max(2, Math.round(size * runningArc.dot));
   const ring = {
@@ -273,7 +277,7 @@ export function RunningArc({ color, size }: { color: string; size: number }) {
       style={{ width: outer, height: outer, alignItems: "center", justifyContent: "center" }}
     >
       <View style={{ ...ring, borderColor: color, opacity: runningArc.track }} />
-      {web ? <View style={[arc, KEYFRAMES.turn]} /> : <NativeArc style={arc} />}
+      {stands ? <View style={arc} /> : web ? <View style={[arc, KEYFRAMES.turn]} /> : <NativeArc style={arc} />}
       <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
     </View>
   );

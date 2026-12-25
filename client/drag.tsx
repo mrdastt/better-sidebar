@@ -71,7 +71,7 @@ interface ItemData {
   listId: string;
   itemKey: string;
   slot: ListSlot;
-  moveRef?: GroupRef;
+  moveRefs?: readonly GroupRef[];
   /** The group it sits in, also when that is through its project. */
   within: string | null;
 }
@@ -96,7 +96,7 @@ const groupData = (data: unknown) =>
  * that group it is only moving within its project.
  */
 const accepts = (group: Omit<GroupData, "type">, item: ItemData) =>
-  item.moveRef !== undefined &&
+  item.moveRefs !== undefined &&
   group.groupId !== item.slot.groupId &&
   (group.part === "header" || group.groupId !== item.within);
 
@@ -143,7 +143,7 @@ class AltKeyboardSensor extends KeyboardSensor {
 const collide: CollisionDetection = (args) => {
   const active = itemData(args.active.data.current);
   if (!active) return [];
-  if (active.moveRef && args.pointerCoordinates) {
+  if (active.moveRefs && args.pointerCoordinates) {
     const groups = args.droppableContainers.filter((container) => {
       const group = groupData(container.data.current);
       return group !== null && accepts(group, active);
@@ -233,14 +233,14 @@ function useDrop() {
     (item: ItemData, over: Over) => {
       if (!over) return;
       if ("group" in over) {
-        if (item.moveRef && over.group !== item.slot.groupId) groupActions.moveTo([item.moveRef], over.group);
+        if (item.moveRefs && over.group !== item.slot.groupId) groupActions.moveTo(item.moveRefs, over.group);
         return;
       }
       const target = over.item;
       if (target.listId !== item.listId) return;
       const drop = sortedDrop(item.slot.keys, item.itemKey, target.itemKey);
       if (drop)
-        orderActions.reorder(item.slot, placeBefore(item.slot.keys, item.itemKey, drop.before));
+        orderActions.reorder(item.slot, placeBefore(item.slot.keys, item.itemKey, drop.before), item.itemKey);
     },
     [orderActions, groupActions],
   );
@@ -304,22 +304,23 @@ export function DragList({
   listKey,
   keys,
   groupId,
-  partial,
+  hoisted,
   children,
 }: {
   listKey: string;
+  /** The items on screen, in their order there. */
   keys: readonly string[];
   groupId?: string;
-  /** The list may hide items that are saved in it; see `writeOrder`. */
-  partial?: boolean;
+  /** The open row, when it is drawn first although its place is further down. */
+  hoisted?: string;
   children: ReactNode;
 }) {
   const enabled = useContext(EnabledContext);
   const id = useId();
   const joined = keys.join("\u0000");
   const slot = useMemo<ListSlot>(
-    () => ({ listKey, keys: joined === "" ? [] : joined.split("\u0000"), groupId, partial }),
-    [listKey, joined, groupId, partial],
+    () => ({ listKey, keys: joined === "" ? [] : joined.split("\u0000"), groupId, hoisted }),
+    [listKey, joined, groupId, hoisted],
   );
   const list = useMemo(() => ({ id, slot }), [id, slot]);
   const items = useMemo(() => slot.keys.map((key) => sortableId(id, key)), [id, slot]);
@@ -344,7 +345,7 @@ interface ItemProps {
   itemKey: string;
   kind: DragKind;
   /** Set for projects, workspaces and chats, which can also drop onto a group. */
-  moveRef?: GroupRef;
+  moveRefs?: readonly GroupRef[];
   children: ReactNode;
 }
 
@@ -368,12 +369,12 @@ function PlainItem({ children }: ItemProps & { list: ListApi | null }) {
 const SLIDE = prefersReducedMotion() ? null : { duration: duration.enter, easing: easing.inOut };
 
 /** A dnd-kit sortable. Web only: it renders a DOM element so transforms go straight to CSS. */
-function SortableItem({ itemKey, moveRef, list, children }: ItemProps & { list: ListApi }) {
+function SortableItem({ itemKey, moveRefs, list, children }: ItemProps & { list: ListApi }) {
   const { palette } = useSidebar();
   const within = useContext(WithinContext);
   const data = useMemo<ItemData>(
-    () => ({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRef, within }),
-    [list, itemKey, moveRef, within],
+    () => ({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRefs, within }),
+    [list, itemKey, moveRefs, within],
   );
   const id = sortableId(list.id, itemKey);
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
@@ -691,7 +692,7 @@ function NativeList({ children }: { children: ReactNode }) {
 }
 
 /** Hold, then drag: the row lifts (as on desktop) and follows the finger; release drops it. */
-function NativeItem({ itemKey, moveRef, list, children }: ItemProps & { list: ListApi }) {
+function NativeItem({ itemKey, moveRefs, list, children }: ItemProps & { list: ListApi }) {
   const drag = useContext(NativeContext);
   const within = useContext(WithinContext);
   const { palette } = useSidebar();
@@ -703,8 +704,8 @@ function NativeItem({ itemKey, moveRef, list, children }: ItemProps & { list: Li
   const phase = useRef<"idle" | "armed" | "dragging">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const start = useRef({ x: 0, y: 0 });
-  const data = useRef<ItemData>({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRef, within });
-  data.current = { type: "item", listId: list.id, itemKey, slot: list.slot, moveRef, within };
+  const data = useRef<ItemData>({ type: "item", listId: list.id, itemKey, slot: list.slot, moveRefs, within });
+  data.current = { type: "item", listId: list.id, itemKey, slot: list.slot, moveRefs, within };
   useEffect(() => drag?.row(list.id, itemKey, { ref, offset }), [drag, list.id, itemKey, offset]);
   // The new order is laid out: what it slid by is now its place.
   useLayoutEffect(() => {

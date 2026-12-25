@@ -1,6 +1,6 @@
 // Row, heading and spacing sizes for the sidebar, from the stock row tokens (tokens.ts STOCK_ROW),
 // scaled by the Size setting; text also follows Paseo's interface size, as stock does.
-import { STOCK_ROW as R, TOUCH_TARGET, UI_BASE } from "./tokens";
+import { STOCK_ROW as R, TOUCH_TARGET, TYPE, UI_BASE } from "./tokens";
 
 export interface Metrics {
   /** Stock's rows (line 2 when an item has something to say), not One-line rows. */
@@ -29,8 +29,8 @@ export interface Metrics {
   rowRadius: number;
   /** The status mark's diameter. */
   mark: number;
-  font: { row: number; chat: number; meta: number; head: number };
-  /** Line heights of a title and of a second line; stock keeps them while text grows. */
+  font: { row: number; chat: number; meta: number; head: number; micro: number };
+  /** Line heights of a title and of a second line; larger text grows them, smaller keeps them. */
   line: { row: number; meta: number };
 }
 
@@ -63,15 +63,15 @@ function base(touch: boolean, oneLine: boolean): Metrics {
     guideX: R.edge + slot / 2,
     rowRadius: R.radius,
     mark: R.mark,
-    font: { ...R.font },
+    font: { ...R.font, micro: TYPE.micro.size },
     line: { row: R.titleLine, meta: R.metaLine },
   };
 }
 
 /**
  * Sizes on this layout, at a Size (percent, 100 is stock) and the user's Paseo interface size.
- * As stock does, the interface size changes text only; Size scales everything. Touch rows never
- * drop below 44.
+ * The interface size changes text and, above Paseo's base, its lines, so no letter is cut; tiles and
+ * icons stay, as stock's do. Size scales everything. Touch rows never drop below 44.
  */
 export function metricsFor(touch: boolean, oneLine = false, size = 100, ui = UI_BASE): Metrics {
   const metrics = base(touch, oneLine);
@@ -88,8 +88,10 @@ export function metricsFor(touch: boolean, oneLine = false, size = 100, ui = UI_
     chat: half(metrics.font.chat * text),
     meta: half(metrics.font.meta * text),
     head: half(metrics.font.head * text),
+    micro: half(metrics.font.micro * text),
   };
-  out.line = { row: half(metrics.line.row * k), meta: half(metrics.line.meta * k) };
+  const line = Math.max(k, text);
+  out.line = { row: half(metrics.line.row * line), meta: half(metrics.line.meta * line) };
   out.guideX = R.edge + out.slot / 2;
   if (touch) {
     out.rowMinHeight = Math.max(TOUCH_TARGET, out.rowMinHeight);

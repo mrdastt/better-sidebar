@@ -7,9 +7,10 @@ import { useHover, useSidebar } from "./context";
 import { MenuBack, MenuCard, MenuDot, MenuItem, MenuSeparator } from "./controls";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { ProjectFilterItem } from "./display-menu";
+import { DeleteConfirm } from "./delete-confirm";
 import { useAskName } from "./dialogs";
 import { useGroupActions } from "./group-actions";
-import { currentSpace } from "./groups";
+import { currentSpace, heldBySpace } from "./groups";
 import type { Workspace } from "./model";
 import { placesOf, type Placement } from "./places";
 import { useAgents, useWorkspaces } from "./source";
@@ -195,6 +196,8 @@ function SpaceEditor({
     };
   };
   const [page, setPage] = useState<"root" | "icon" | "color">("root");
+  const deleting = useDeleteSpace(space, close);
+  if (deleting.page) return deleting.page;
   if (page !== "root")
     return <SpaceLookPage page={page} space={space} back={() => setPage("root")} close={close} />;
   return (
@@ -240,17 +243,27 @@ function SpaceEditor({
         );
       })}
       <MenuSeparator />
-      <MenuItem
-        icon="Trash2"
-        label="Delete"
-        destructive
-        onPress={() => {
-          close();
-          actions.deleteSpace(space.id);
-        }}
-      />
+      <MenuItem icon="Trash2" label="Delete" destructive onPress={deleting.start} />
     </MenuCard>
   );
+}
+
+/** Deleting a space: at once when it is empty, else after the page that asks. */
+function useDeleteSpace(space: Space, close: () => void) {
+  const { preferences } = useSidebar();
+  const actions = useGroupActions(preferences);
+  const [asks, setAsks] = useState(false);
+  const held = heldBySpace(space);
+  const remove = () => {
+    close();
+    actions.deleteSpace(space.id);
+  };
+  return {
+    start: held.length > 0 ? () => setAsks(true) : remove,
+    page: asks ? (
+      <DeleteConfirm name={space.name} held={held} onDelete={remove} back={() => setAsks(false)} />
+    ) : null,
+  };
 }
 
 function RenameSpaceItem({ space, close }: { space: Space; close: () => void }) {
@@ -386,9 +399,9 @@ function SpaceIconPage({
 
 /** The Spaces bar's menu on a space (right-click or long-press): Rename, Icon, Color, Delete. */
 export function SpaceEditMenu({ space, close }: { space: Space; close: () => void }) {
-  const { preferences } = useSidebar();
-  const actions = useGroupActions(preferences);
+  const deleting = useDeleteSpace(space, close);
   const [page, setPage] = useState<"root" | "icon" | "color">("root");
+  if (deleting.page) return deleting.page;
   if (page !== "root")
     return <SpaceLookPage page={page} space={space} back={() => setPage("root")} close={close} />;
   return (
@@ -397,15 +410,7 @@ export function SpaceEditMenu({ space, close }: { space: Space; close: () => voi
       <MenuItem icon="Smile" label="Icon" submenu onPress={() => setPage("icon")} />
       <MenuItem icon="Palette" label="Color" submenu onPress={() => setPage("color")} />
       <MenuSeparator />
-      <MenuItem
-        icon="Trash2"
-        label="Delete"
-        destructive
-        onPress={() => {
-          close();
-          actions.deleteSpace(space.id);
-        }}
-      />
+      <MenuItem icon="Trash2" label="Delete" destructive onPress={deleting.start} />
     </MenuCard>
   );
 }

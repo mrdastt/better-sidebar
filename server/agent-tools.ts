@@ -1,6 +1,7 @@
 import { defineAgentTool, type AgentToolResult } from "@getpaseo/plugin/server";
 import type { z } from "zod";
 import type { AgentAction, AgentPermissions, LayoutValues } from "../shared/preferences";
+import { DISPLAY_NAME } from "../shared/name";
 import { NO_PROJECT, NO_PROJECT_NAME } from "../shared/no-project";
 import type { PaseoApi } from "./labels";
 import { layoutPath, paseoHome, readHostId, writeLayout } from "./layout-file";
@@ -25,6 +26,32 @@ export interface LayoutReader {
   read(): Promise<
     { status: "ready"; revision: string; values: LayoutValues } | { status: "invalid"; error: string }
   >;
+}
+
+/** Each tool's switch on the Agents page. */
+const TOOL_ACTIONS: Record<string, AgentAction> = {
+  sidebar_list: "list",
+  sidebar_group_create: "add",
+  sidebar_group_rename: "rename",
+  sidebar_group_delete: "delete",
+  sidebar_add: "add",
+  sidebar_move: "move",
+  sidebar_reorder: "reorder",
+  sidebar_label: "label",
+  sidebar_pin: "pin",
+};
+/** The tools that work on groups, which show only with Groups on. */
+const groupTool = (name: string) => !["sidebar_list", "sidebar_label", "sidebar_pin"].includes(name);
+
+/** The tools a chat gets when it opens: every tool costs tokens in every chat, so only those that would work. */
+export function offeredTools<T extends { name: string }>(
+  tools: readonly T[],
+  layout: Pick<LayoutValues, "agentPermissions" | "features">,
+): T[] {
+  return tools.filter(
+    ({ name }) =>
+      layout.agentPermissions[TOOL_ACTIONS[name]!] && (layout.features.groups || !groupTool(name)),
+  );
 }
 
 const PAGE = 200;
@@ -67,6 +94,8 @@ export async function readFacts(paseo: PaseoApi, hostId: string): Promise<Facts>
   return { hostId, projects: [...(loose.workspaces.length > 0 ? [loose] : []), ...byId.values()] };
 }
 
+const GROUPS_OFF = `Groups is off. Ask the user to turn it on in ${DISPLAY_NAME} settings, Features.`;
+
 /**
  * Reads the layout, applies `edit`, writes it with the revision. A write that lost a race is read
  * and applied once more.
@@ -82,6 +111,7 @@ export async function changeLayout<T extends object>(
     if (state.status !== "ready") return error(`The sidebar settings are unreadable: ${state.error}`);
     const stop = blocked(state.values.agentPermissions, action);
     if (stop) return error(stop);
+    if (!state.values.features.groups) return error(GROUPS_OFF);
     const result = edit(state.values);
     if (!result.ok) return error(result.error);
     if (await writeLayout(file, state.revision, result.layout)) return { result };

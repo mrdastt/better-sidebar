@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { changeLayout, type LayoutReader } from "../server/agent-tools";
+import { changeLayout, createSidebarTools, offeredTools, type LayoutReader } from "../server/agent-tools";
 import { layoutPath } from "../server/layout-file";
 import {
   addItems,
@@ -79,6 +79,24 @@ describe("agent permissions", () => {
     assert.deepEqual(parsed.subProjects, { b: "c" });
     assert.deepEqual(JSON.parse(JSON.stringify(parsed)), parsed);
     assert.deepEqual(layoutSettings.schema.parse(JSON.parse(JSON.stringify(DEFAULT_LAYOUT))), DEFAULT_LAYOUT);
+  });
+});
+
+describe("the tools a chat gets", () => {
+  const tools = createSidebarTools({ settings: { read: async () => ({ status: "invalid", error: "x" }) } });
+  const names = (groups: boolean, on: (action: string) => boolean) =>
+    offeredTools(tools, {
+      features: { ...DEFAULT_LAYOUT.features, groups },
+      agentPermissions: Object.fromEntries(AGENT_ACTIONS.map((action) => [action, on(action)])) as never,
+    }).map((tool) => tool.name.replace("sidebar_", ""));
+
+  it("are those whose switch is on, and those for groups only with Groups on", () => {
+    const byDefault = (action: string) => AGENT_PERMISSION_DEFAULTS[action as never] as boolean;
+    assert.deepEqual(names(false, byDefault), ["list", "label", "pin"]);
+    assert.deepEqual(names(true, byDefault), ["list", "group_create", "add", "label", "pin"]);
+    assert.equal(names(true, () => true).length, tools.length);
+    assert.deepEqual(names(true, () => false), []);
+    for (const action of AGENT_ACTIONS) assert.ok(names(true, (one) => one === action).length > 0, action);
   });
 });
 
@@ -192,7 +210,7 @@ describe("saving", () => {
       const { createHash } = await import("node:crypto");
       const { mkdir, writeFile } = await import("node:fs/promises");
       await mkdir(path.dirname(file), { recursive: true });
-      await writeFile(file, JSON.stringify({ version: 1, values: {} }));
+      await writeFile(file, JSON.stringify({ version: 1, values: { features: { groups: true } } }));
       // Another client saves right after a read: the file changes under the tool.
       let stale = 0;
       const reader: LayoutReader = {
@@ -202,7 +220,7 @@ describe("saving", () => {
           const state = { status: "ready" as const, revision: createHash("sha256").update(raw).digest("hex"), values };
           if (stale > 0) {
             stale -= 1;
-            await writeFile(file, JSON.stringify({ version: 1, values: { view: "flat", nesting: stale === 0 ? "groupFirst" : "machineFirst" } }));
+            await writeFile(file, JSON.stringify({ version: 1, values: { features: { groups: true }, view: "flat", nesting: stale === 0 ? "groupFirst" : "machineFirst" } }));
           }
           return state;
         },
@@ -232,6 +250,20 @@ describe("saving", () => {
       assert.equal(result.isError, true);
       assert.match(result.text ?? "", /Delete groups/);
       assert.equal(await readFile(file, "utf8"), before);
+    });
+  });
+
+  it("says that Groups is off instead of making a group nobody sees", async () => {
+    await withStore(async (file, reader) => {
+      const off: LayoutReader = {
+        read: async () => {
+          const state = await reader.read();
+          return state.status === "ready" ? { ...state, values: layout() } : state;
+        },
+      };
+      const result = await changeLayout(off, file, "add", (current) => createGroup(current, { name: "A" }, facts));
+      assert.equal(result.isError, true);
+      assert.match(result.text ?? "", /Groups is off/);
     });
   });
 

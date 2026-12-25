@@ -6,6 +6,9 @@
 // marks stay fixed while text follows the interface size. The Size setting then scales all of it.
 import type { TextStyle } from "react-native";
 
+/** A row whose machine is away. */
+export const AWAY_OPACITY = 0.5;
+
 /** Type roles at Paseo's 14 base: size, line and weight. */
 export const TYPE = {
   title: { size: 17, line: 24, weight: "600" },
@@ -21,7 +24,7 @@ export const TYPE = {
   /** The tile's letter (stock: 9/400, fixed). */
   monogram: { size: 9, line: 16, weight: "400" },
 } as const;
-export type TypeRole = keyof typeof TYPE;
+type TypeRole = keyof typeof TYPE;
 
 /** Paseo's authored interface size; text scales from it. */
 export const UI_BASE = 14;
@@ -136,8 +139,7 @@ export const duration = { hover: 80, press: 120, pop: 140, quick: 160, enter: 22
  * Size: `width` by the body height `bubbleHeight()` adds up from `pad`, `rows` and `gaps`
  * (client/bubble.ts), plus the tail. `chats` slots, `labels` inline chips before "+N".
  *
- * Surface: the theme's popover at `glass` opacity with a `blur` px backdrop blur (web), a hairline
- * along the outline including the tail, and two soft shadows (`near`, `far`), stronger on dark.
+ * Surface: the theme's popover, a hairline along the outline including the tail, and two soft shadows (`near`, `far`), stronger on dark.
  *
  * Timing (ms): every open waits the full `delay` while the pointer rests on a row; moving to
  * another row, leaving, scrolling, wheeling or pressing closes it immediately. Enters in `enter`
@@ -157,7 +159,6 @@ export const hoverCard = {
   chats: 2,
   labels: 2,
   tail: { half: 7, height: 6, tip: 1.8, inset: 36 },
-  glass: { light: 0.88, dark: 0.84, blur: 18, saturate: 1.4 },
   shadow: {
     near: { y: 1, blur: 2, light: 0.08, dark: 0.3 },
     far: { y: 8, blur: 20, light: 0.14, dark: 0.45 },
@@ -185,14 +186,8 @@ export const menu = { width: 248, margin: 8, gap: 4, sheetMaxHeight: 0.7 } as co
  * a home indicator.
  */
 export const phoneFloatingControls = { web: 12 + 48, native: 12 + 48 + 34 } as const;
-/**
- * Room the phone list leaves at its end over those controls: their height and stock's 48 px
- * scrim above them.
- */
-export const phoneFloatingClearance = {
-  web: phoneFloatingControls.web + 48,
-  native: phoneFloatingControls.native + 48,
-} as const;
+/** Stock's scrim above those controls: the phone list ends above it. */
+export const phoneFloatingScrim = 48;
 /** A bar at the bottom of the list (Spaces, Select) sits this far above the floating controls. */
 export const phoneBarGap = 8;
 export const navResize = { row: 40, maxShare: 0.7, hit: 8, line: 2 } as const;

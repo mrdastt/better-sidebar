@@ -11,10 +11,10 @@ import {
   SettingsSwitch,
   type SettingsInputHandle,
 } from "@getpaseo/plugin/client/ui";
-import { AUTO_LABELS, RULE_MATCHES, type AutoLabel, type RuleMatch } from "../../shared/labels";
+import { AUTO_LABELS, labelsRun, RULE_MATCHES, type AutoLabel, type RuleMatch } from "../../shared/labels";
 import type { LabelRule } from "../../shared/labels";
+import { addRule } from "../../shared/group-ops";
 import { syncLabels } from "../../shared/rpc";
-import { newId } from "../groups";
 import { usePreferences } from "../preferences";
 import { LabelLooks } from "./label-editor";
 import { TAG_PLACE_OPTIONS } from "./options";
@@ -44,6 +44,8 @@ export function LabelsSettings({ theme, layout }: PluginSurfaceProps) {
     update((current) => ({ labelRules: edit(current.labelRules) }));
     refresh();
   };
+  // The server keeps applying them, also with Label tools off.
+  const keepsRunning = labelsRun(values.labelRules, values.autoLabels);
   return (
     <PageWithPreview theme={theme} layout={layout} preferences={preferences}>
       <SettingsSection title="Labels">
@@ -80,61 +82,59 @@ export function LabelsSettings({ theme, layout }: PluginSurfaceProps) {
           }}
         >
           {unavailable.tagStyle} to use Look, Automatic labels and Rules.
+          {keepsRunning ? " Your rules and automatic labels keep running." : ""}
         </Text>
-      ) : null}
-      <View
-        pointerEvents={unavailable.tagStyle ? "none" : "auto"}
-        accessibilityState={{ disabled: !!unavailable.tagStyle }}
-        style={{ opacity: unavailable.tagStyle ? 0.45 : 1 }}
-      >
-        <LabelLooks preferences={preferences} theme={theme} />
-        <SettingsSection title="Automatic labels">
-          <SettingsCard>
-            {AUTO_LABELS.map((name) => (
-              <SettingsSwitch
-                key={name}
-                label={AUTO[name].label}
-                hint={AUTO[name].hint}
-                value={values.autoLabels[name]}
-                onValueChange={(on) => {
-                  update((current) => ({ autoLabels: { ...current.autoLabels, [name]: on } }));
-                  refresh();
+      ) : (
+        <>
+          <LabelLooks preferences={preferences} theme={theme} />
+          <SettingsSection title="Automatic labels">
+            <SettingsCard>
+              {AUTO_LABELS.map((name) => (
+                <SettingsSwitch
+                  key={name}
+                  label={AUTO[name].label}
+                  hint={AUTO[name].hint}
+                  value={values.autoLabels[name]}
+                  onValueChange={(on) => {
+                    update((current) => ({ autoLabels: { ...current.autoLabels, [name]: on } }));
+                    refresh();
+                  }}
+                />
+              ))}
+              <SettingsAction
+                label="Remove automatic labels"
+                hint="Turns these and the rules off. Labels you added stay."
+                actionLabel="Remove"
+                onPress={() => {
+                  update((current) => ({
+                    autoLabels: { status: false, reply: false, you: false, model: false },
+                    labelRules: current.labelRules.map((rule) => ({ ...rule, enabled: false })),
+                  }));
+                  refresh(true);
                 }}
               />
-            ))}
-            <SettingsAction
-              label="Remove automatic labels"
-              hint="Turns these and the rules off. Labels you added stay."
-              actionLabel="Remove"
-              onPress={() => {
-                update((current) => ({
-                  autoLabels: { status: false, reply: false, you: false, model: false },
-                  labelRules: current.labelRules.map((rule) => ({ ...rule, enabled: false })),
-                }));
-                refresh(true);
+            </SettingsCard>
+          </SettingsSection>
+          <SettingsSection title="Rules">
+            <Text
+              style={{
+                ...font("body"),
+                color: theme.colors.foregroundMuted,
+                marginBottom: space.s2,
               }}
-            />
-          </SettingsCard>
-        </SettingsSection>
-        <SettingsSection title="Rules">
-          <Text
-            style={{
-              ...font("body"),
-              color: theme.colors.foregroundMuted,
-              marginBottom: space.s2,
-            }}
-          >
-            A rule adds a label to every workspace whose title or project name contains some text.
-            For example: Title contains "fix" {"\u2192"} label "bug".
-          </Text>
-          <SettingsCard>
-            {values.labelRules.map((rule) => (
-              <RuleRow key={rule.id} rule={rule} setRules={setRules} />
-            ))}
-          </SettingsCard>
-          <RuleForm key={values.labelRules.length} setRules={setRules} />
-        </SettingsSection>
-      </View>
+            >
+              A rule adds a label to every workspace whose title or project name contains some text.
+              For example: Title contains "fix" {"\u2192"} label "bug".
+            </Text>
+            <SettingsCard>
+              {values.labelRules.map((rule) => (
+                <RuleRow key={rule.id} rule={rule} setRules={setRules} />
+              ))}
+            </SettingsCard>
+            <RuleForm key={values.labelRules.length} setRules={setRules} />
+          </SettingsSection>
+        </>
+      )}
     </PageWithPreview>
   );
 }
@@ -216,10 +216,7 @@ function RuleForm({ setRules }: { setRules: SetRules }) {
     labelField.current?.replaceText("");
     contains.current = "";
     label.current = "";
-    setRules((rules) => [
-      ...rules,
-      { id: newId(rules, "r"), match, contains: text, label: name, enabled: true },
-    ]);
+    setRules(addRule({ match, contains: text, label: name, enabled: true }));
   };
   return (
     <View style={{ marginTop: 8 }}>

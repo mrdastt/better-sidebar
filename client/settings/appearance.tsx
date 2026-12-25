@@ -78,7 +78,7 @@ export function RowsSection({ preferences, theme, touch }: { preferences: Prefer
           value={oneLine}
           onValueChange={(on) => set.appearance("rowStyle")(on ? "compact" : "paseo")}
         />
-        <SettingsRow label="Machine on rows" hint={lineTwo ?? "The machine on the second line, as Paseo's Host item, once two machines are connected."}>
+        <SettingsRow label="Machine on rows" hint={lineTwo ?? "The machine on the second line, once two machines are connected."}>
           <Segmented
             theme={theme}
             touch={touch}
@@ -119,7 +119,7 @@ export function RowsSection({ preferences, theme, touch }: { preferences: Prefer
         />
         <SettingsSelect
           label="Status marks"
-          hint="Paseo: stock's own marks. Filled: solid dots. Outline: a shape per status."
+          hint="Paseo: Paseo's own marks. Filled: solid dots. Outline: a shape per status."
           value={appearance.marks}
           options={MARK_STYLE_OPTIONS}
           onValueChange={set.appearance("marks")}

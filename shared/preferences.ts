@@ -14,7 +14,7 @@ export const MACHINE_ORDERS = ["manual", "name", "recent"] as const;
 /** Chats under their workspace: the ones that run or need you, or all of them. */
 const TREE_CHATS = ["active", "all"] as const;
 /** The Spaces bar at the bottom of the view: icons, dots that grow into icons on hover, or none. */
-export const SPACES_BARS = ["icons", "dots", "off"] as const;
+const SPACES_BARS = ["icons", "dots", "off"] as const;
 export type SpacesBar = (typeof SPACES_BARS)[number];
 /** What separates Pinned from Workspaces. */
 const DIVIDERS = ["none", "line", "space"] as const;
@@ -63,7 +63,7 @@ export const PRESETS = ["soft", "paseo", "mono", "vivid", "warm", "cool", "muted
 /** The machine on a row's second line. */
 export const HOST_ITEMS = ["off", "icon", "name"] as const;
 export type HostItem = (typeof HOST_ITEMS)[number];
-/** Starting points on the Sidebar settings page (client/presets.ts holds what each sets). */
+/** Starting points on the Sidebar settings page (shared/presets.ts holds what each sets). */
 export const LAYOUT_PRESETS = ["paseo", "organised", "dense", "triage"] as const;
 export type LayoutPreset = (typeof LAYOUT_PRESETS)[number];
 /** The Size setting in percent: 80 to 130 in steps of 5. */
@@ -594,7 +594,7 @@ const deviceFields = {
   labelFilter: z.array(z.string()).default([]),
   /** Quick filters on the workspace's status; empty means none. */
   quickFilter: z.array(z.enum(QUICK_FILTERS)).catch([]).default([]),
-  /** Collapse keys; client/keys.ts owns their format. */
+  /** Collapse keys; client/layout.ts owns their format. */
   collapsed: z.array(z.string()).default([]),
   /** Space id; null shows everything. An id that no longer exists also shows everything. */
   activeSpace: z.string().nullable().catch(null).default(null),

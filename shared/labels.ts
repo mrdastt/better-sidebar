@@ -106,6 +106,10 @@ export function autoLabels(agents: readonly AgentFacts[], flags: AutoLabelFlags)
   return found;
 }
 
+/** Whether any rule or automatic label is on. */
+export const labelsRun = (rules: readonly LabelRule[], flags: AutoLabelFlags): boolean =>
+  rules.some((rule) => rule.enabled) || AUTO_LABELS.some((name) => flags[name]);
+
 /** Every name the plugin wants on a workspace: rules first, then automatic labels, no repeats. */
 export function desiredLabels(input: {
   title: string;

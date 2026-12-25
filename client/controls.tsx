@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useHover, useSidebar } from "./context";
 import { useOpenMenu } from "./ui-state";
 import { keyboardFocus, MenuPopover } from "./ui/Menu";
-import { TYPE, radius } from "./ui/tokens";
+import { TOUCH_TARGET, TYPE, radius } from "./ui/tokens";
 
 /** Small controls shared across the view: icon buttons, dots and inline menus. */
+
+/** What a button needs above and below to be a finger's height; sideways only half the gap to its neighbour. */
+const tall = (size: number) => Math.max(0, (TOUCH_TARGET - size) / 2);
 
 export function IconButton({
   icon,
@@ -28,8 +31,9 @@ export function IconButton({
   /** Held down, such as the ⋯ of an open menu. */
   active?: boolean;
 }) {
-  const { theme } = useSidebar();
+  const { theme, touch } = useSidebar();
   const hover = useHover();
+  const slop = touch ? { top: tall(size), bottom: tall(size), left: 2, right: 2 } : 4;
   const lit = hover.hovered || !!active;
   return (
     <Pressable
@@ -39,7 +43,7 @@ export function IconButton({
       onPress={onPress}
       onHoverIn={hover.onHoverIn}
       onHoverOut={hover.onHoverOut}
-      hitSlop={4}
+      hitSlop={slop}
       style={({ pressed }) => [
         {
           width: size,
@@ -52,6 +56,10 @@ export function IconButton({
         style,
       ]}
     >
+      {/* A browser knows no hitSlop. */}
+      {touch && Platform.OS === "web" ? (
+        <View style={{ position: "absolute", top: -tall(size), bottom: -tall(size), left: -2, right: -2 }} />
+      ) : null}
       <Icon
         name={icon}
         size={iconSize}

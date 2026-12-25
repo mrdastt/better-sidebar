@@ -22,6 +22,7 @@ import { markWorkspaceRead, readState } from "./host-runtime";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { SidebarData } from "./queries";
 import { SpaceMenu } from "./space-switcher";
+import { errorText } from "./error-text";
 import { useOnline } from "./runtime";
 import { isProject } from "./no-project";
 import { useProjectName, useWorkspaces } from "./source";
@@ -122,11 +123,11 @@ export function DisplayMenu({
               label={label}
               checked={values.features[feature]}
               unavailable={unavailable[feature]}
-              onPress={() =>
-                preferences.update((current) => ({
-                  features: { ...current.features, [feature]: !current.features[feature] },
-                }))
-              }
+              onPress={() => {
+                // Read here: a change can run again, and "the other one" would then switch it back.
+                const on = !values.features[feature];
+                preferences.update((current) => ({ features: { ...current.features, [feature]: on } }));
+              }}
             />
           ))}
           <MenuSeparator />
@@ -507,7 +508,7 @@ function MarkAllRead({ close }: { close: () => void }) {
       onPress={() => {
         close();
         Promise.all(actions.map((action) => action())).catch((failure: unknown) =>
-          toast.error(failure instanceof Error ? failure.message : String(failure)),
+          toast.error(errorText(failure)),
         );
       }}
     />

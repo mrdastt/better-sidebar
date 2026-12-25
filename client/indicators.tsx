@@ -6,7 +6,8 @@ import { NO_PROJECT } from "../shared/no-project";
 import { useSidebar } from "./context";
 import { Dot } from "./controls";
 import { runningArc, STOCK_IDLE_LIGHT, STOCK_MARKS_DARK, TYPE, radius, ink } from "./ui/tokens";
-import { RunningArc } from "./motion";
+import { RunningArc, StillContext } from "./motion";
+import { useAway } from "./runtime";
 import {
   INDICATOR_WORD,
   knownIndicator,
@@ -249,7 +250,7 @@ export function StatusWordText({
         color: indicatorColor(palette, indicator),
         fontSize: metrics.font.meta,
         fontWeight: "500",
-        lineHeight: TYPE.row.line,
+        lineHeight: metrics.line.row,
         flexShrink: 0,
       }}
     >
@@ -328,12 +329,17 @@ function StatusTip({
   );
 }
 
+/** What a row or heading of these machines draws: its running marks stand still while all of them are away. */
+export function AwayScope({ hosts, children }: { hosts: readonly string[]; children: ReactNode }) {
+  return <StillContext.Provider value={useAway(hosts)}>{children}</StillContext.Provider>;
+}
+
 /** The leading slot every row and header shares: 16px (20 touch) in Default, else 12 (14). */
 export function LeadingSlot({ children }: { children?: ReactNode }) {
   const { metrics } = useSidebar();
   return (
     <View
-      style={{ width: metrics.slot, height: 20, alignItems: "center", justifyContent: "center" }}
+      style={{ width: metrics.slot, height: metrics.line.row, alignItems: "center", justifyContent: "center" }}
     >
       {children}
     </View>

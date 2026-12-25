@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0
+
+- Fixed: a change made right after another could be lost, and a save that failed was not tried again. The sidebar now saves every change in order and says when one is still waiting.
+- Fixed: dragging a row while a filter, a Space or a fold hid others moved the hidden ones too. Only the row you drag changes its place.
+- Fixed: a new Space did not open, a project on two machines was moved into a group or Space on one of them only, and opening a pinned workspace did not switch to its Space.
+- Fixed: a chat that waits for your answer showed Running on machines without the plugin and after a reload. It now says Needs you.
+- The status line under a row looks like Paseo's own, and says Waiting while a chat waits for what it started. Screen readers read it with the row.
+- A machine that is offline looks it: its rows are dimmed and their marks stand still. Pin, Rename, Labels and Archive say "Machine offline" instead of hanging.
+- Archiving several workspaces names each one that failed, with the reason, and keeps it selected.
+- Deleting a group or Space that holds something asks first.
+- Fixed: on a busy phone, holding a Space could open its Color page instead of its menu.
+- Fixed: a row held at the bottom edge scrolled the list on for ever.
+- Fixed: larger text was cut off, and the iOS and Android apps ignored Paseo's text size.
+- Fixed: a project in a group showed as a dark band across the group's card. Hover cards are solid, a long machine name no longer pushes labels out, and heading buttons are easier to hit with a finger.
+- Select mode and settings that are switched off now work with a screen reader and the keyboard.
+- Agents get only the sidebar tools that are switched on, and the tools for groups only while Groups is on. That saves tokens in every chat.
+
 ## 0.10.0
 
 - Fixed: with Paseo 0.22, one workspace without a project stopped the whole sidebar from loading.

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { layoutSettings, type Group } from "../shared/preferences";
+import { emptyQueue, begin, enqueue, retry, settle } from "../client/save-queue";
+import { reorder } from "../server/sidebar-ops";
+import type { LayoutValues } from "../shared/preferences";
 import {
+  byHand,
+  droppedOrder,
   mergeOrder,
   orderItems,
   placeBefore,
@@ -41,19 +46,109 @@ describe("mergeOrder", () => {
 });
 
 describe("writeOrder", () => {
-  it("replaces the list with what is shown, pruning gone keys, and leaves other lists", () => {
-    const next = writeOrder({ rows: ["gone", "a"], other: ["z"] }, "rows", ["b", "a"]);
-    assert.deepEqual(next, { rows: ["b", "a"], other: ["z"] });
+  it("saves what is shown, drops keys that are gone, and leaves other lists", () => {
+    const next = writeOrder({ "rows:p": ["gone", "a"], other: ["z"] }, "rows:p", ["b", "a"], {
+      all: ["a", "b"],
+      gone: (key) => key === "gone",
+    });
+    assert.deepEqual(next, { "rows:p": ["b", "a"], other: ["z"] });
+  });
+  it("refills the places the shown items held and keeps the hidden ones in place", () => {
+    const order = { l: ["a", "x", "b", "c"] };
+    assert.deepEqual(writeOrder(order, "l", ["c", "a", "b"], { all: order.l }).l, ["c", "x", "a", "b"]);
+  });
+  it("keeps the other keys of a list in place when a space shows two of them", () => {
+    const all = ["e", "d", "c", "b", "a"];
+    assert.deepEqual(writeOrder({ pinned: all }, "pinned", ["b", "d"], { all }).pinned, ["e", "b", "c", "d", "a"]);
+  });
+  it("starts from the whole list when it was never dragged", () => {
+    const all = ["a", "m", "b", "n", "c"];
+    assert.deepEqual(writeOrder({}, "l", ["n", "m"], { all }).l, ["a", "n", "b", "m", "c"]);
+  });
+  it("keeps a machine's keys behind the one they followed while it is away", () => {
+    const order = { l: ["a", "far1", "far2", "b", "far3"] };
+    assert.deepEqual(writeOrder(order, "l", ["b", "a"], { all: ["a", "b"] }).l, ["b", "far1", "far2", "a", "far3"]);
   });
 });
 
-describe("writeOrder, partial list", () => {
-  it("refills the places the shown items held and keeps the hidden ones in place", () => {
-    const next = writeOrder({ l: ["a", "x", "b", "c"] }, "l", ["c", "a", "b"], true);
-    assert.deepEqual(next.l, ["c", "x", "a", "b"]);
+describe("dropping a row while the open one is drawn first", () => {
+  const all = Array.from({ length: 12 }, (_, index) => `r${index + 1}`);
+  const screen = ["r11", ...all.slice(0, 7)];
+  const drop = (active: string, over: string) => {
+    const shown = placeBefore(screen, active, sortedDrop(screen, active, over)!.before);
+    const { keys, whole } = droppedOrder(shown, active, "r11", { all });
+    return writeOrder({}, "l", keys, whole).l!;
+  };
+  it("puts another row where it was dropped and leaves the open one in its place", () => {
+    const next = drop("r3", "r11");
+    assert.deepEqual(next.slice(0, 7), ["r3", "r1", "r2", "r4", "r5", "r6", "r7"]);
+    assert.equal(next.indexOf("r11"), 10);
   });
-  it("adds shown items that were never saved", () => {
-    assert.deepEqual(writeOrder({}, "l", ["b", "a"], true).l, ["b", "a"]);
+  it("moves only the open row when that is the one dragged", () => {
+    const rest = all.filter((key) => key !== "r11");
+    assert.deepEqual(drop("r11", "r2"), ["r1", "r2", "r11", ...rest.slice(2)]);
+    assert.deepEqual(drop("r11", "r7"), [...rest.slice(0, 7), "r11", ...rest.slice(7)]);
+  });
+});
+
+describe("a drag that is saved late", () => {
+  const keys = ["a", "b", "h1", "h2"];
+  const late = (saved: string[], shown: string[], moved: string, sorted = false) =>
+    writeOrder({ l: saved }, "l", shown, { all: keys, moved, sorted }).l;
+
+  it("keeps the order another device gave the rows this one hides", () => {
+    assert.deepEqual(late(["a", "b", "h2", "h1"], ["b", "a"], "b"), ["b", "a", "h2", "h1"]);
+  });
+  it("keeps a row where it was moved meanwhile, and moves only its own", () => {
+    assert.deepEqual(late(["h2", "a", "b", "h1"], ["b", "a", "h1", "h2"], "b"), ["h2", "b", "a", "h1"]);
+  });
+  it("changes nothing when it was stored already", () => {
+    assert.deepEqual(late(["b", "a", "h1", "h2"], ["b", "a", "h1", "h2"], "b"), ["b", "a", "h1", "h2"]);
+    assert.deepEqual(late(["b", "h1", "h2", "a"], ["b", "h1", "h2", "a"], "a"), ["b", "h1", "h2", "a"]);
+  });
+  it("starts from the list's sort, not from an old hand order, when it had a sort", () => {
+    assert.deepEqual(late(["h2", "h1", "b", "a"], ["b", "a", "h1", "h2"], "b", true), ["b", "a", "h1", "h2"]);
+  });
+
+  // The save fails; before it is tried again an agent's tool writes the same file.
+  const facts = { hostId: "h", projects: [] } as unknown as Parameters<typeof reorder>[2];
+  const across = (stored: LayoutValues, drag: (doc: LayoutValues) => Partial<LayoutValues>, order: string[], inGroup?: string) => {
+    const first = begin(enqueue(emptyQueue<LayoutValues>(), drag), stored, "1");
+    const tool = reorder(stored, { order, group: inGroup }, facts);
+    assert.ok(first && tool.ok, tool.ok ? "" : tool.error);
+    return begin(retry(settle(first.next, false, "1")), tool.layout, "2")?.doc as LayoutValues;
+  };
+  const chat = (id: string) => ({ kind: "chat" as const, hostId: "h", agentId: id });
+  const group = (id: string, items: Group["items"] = []): Group => ({ id, name: id, color: "auto", items });
+
+  it("keeps the groups an agent put in order", () => {
+    const names = ["g1", "g2", "g3", "g4"];
+    const stored = layoutSettings.schema.parse({ groups: names.map((id) => group(id)), order: { groups: names } });
+    const drag = ({ order }: LayoutValues) => ({ order: writeOrder(order, "groups", ["g3", "g1", "g2", "g4"], { all: names, moved: "g3" }) });
+    assert.deepEqual(across(stored, drag, ["g4"]).order.groups, ["g4", "g3", "g1", "g2"]);
+  });
+  it("keeps the items an agent put in order inside a group", () => {
+    const refs = ["1", "2", "3", "4"].map(chat);
+    const stored = layoutSettings.schema.parse({ groups: [group("g", refs)], sorts: { "items:g": "manual" } });
+    const shown = ["chat:h:3", "chat:h:1", "chat:h:2", "chat:h:4"];
+    const drag = ({ groups }: LayoutValues) => ({ groups: reorderGroupItems(groups, "g", shown, "chat:h:3") });
+    const next = across(stored, drag, ["chat:4"], "g");
+    assert.deepEqual(next.groups[0]!.items, ["4", "3", "1", "2"].map(chat));
+  });
+  it("leaves a group alone that the dragged item was taken out of", () => {
+    const left = [group("g", [chat("1"), chat("2")])];
+    assert.deepEqual(reorderGroupItems(left, "g", ["chat:h:3", "chat:h:1", "chat:h:2"], "chat:h:3"), left);
+  });
+});
+
+describe("byHand", () => {
+  const values = { sorts: {}, sort: "created" as const, machineOrder: "name" as const };
+  it("follows the Display menu's Sort for a project's rows only", () => {
+    assert.equal(byHand(values, "rows:p"), false);
+    assert.equal(byHand({ ...values, sort: "manual" }, "rows:p"), true);
+    assert.equal(byHand(values, "projects:h"), true);
+    assert.equal(byHand({ ...values, sorts: { pinned: "recent" } }, "pinned"), false);
+    assert.equal(byHand(values, "machines"), false);
   });
 });
 

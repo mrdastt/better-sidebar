@@ -91,6 +91,9 @@ class UiStore {
     else if (!refs.delete(ref.key)) refs.set(ref.key, ref);
     this.set({ selection: { refs, last: ref.key } });
   };
+  /** Leaves only these selected. */
+  keepSelected = (refs: readonly WorkspaceRef[]) =>
+    this.set({ selection: { refs: new Map(refs.map((ref) => [ref.key, ref])), last: null } });
   toggleExpanded = (key: string) => {
     const expanded = new Set(this.snapshot.expanded);
     if (!expanded.delete(key)) expanded.add(key);
@@ -226,6 +229,7 @@ export function useSelection(key?: string) {
     selected,
     start: store.setSelection,
     toggle: store.toggleSelected,
+    keep: store.keepSelected,
     end: useCallback(() => store.setSelection(null), [store]),
     /** The last row picked, for Shift-click ranges. */
     last: () => store.get().selection?.last ?? null,

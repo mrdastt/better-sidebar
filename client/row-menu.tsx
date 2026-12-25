@@ -17,22 +17,25 @@ import {
   type ListSort,
   type PinnedGrouping,
 } from "../shared/preferences";
+import { DeleteConfirm } from "./delete-confirm";
 import { useAskName } from "./dialogs";
 import { autoHostColorName, hostColor, labelColor } from "./colors";
 import type { ChatItem } from "./groups";
+import { errorText } from "./error-text";
 import { ColorPage, IconPage, LabelStylePage } from "./look-menus";
 import { useLookActions } from "./look-actions";
 import { listKeys, PINNED_SORT, resolveSort, SORT_LABEL } from "./order";
 import { useOrderActions } from "./order-actions";
 import { useGroupActions } from "./group-actions";
 import { MoveToSpaceItem, SpacePicker } from "./space-picker";
-import { groupOf } from "./groups";
+import { groupOf, heldByGroup, projectRefs } from "./groups";
 import { parentChoices } from "./nesting";
 import { compareNames, labelKey, normalizeBranch, type Workspace } from "./model";
 import { useAgent, useAgents, useWorkspaces } from "./source";
-import { useProjectDirectory } from "./runtime";
+import { useOnline, useProjectDirectory } from "./runtime";
 import {
   chatReadItem,
+  HOST_OFFLINE,
   isReadChat,
   removeProject,
   renameProject,
@@ -41,9 +44,6 @@ import {
 } from "./host-runtime";
 
 /** The inline menus a workspace row opens: its actions, and the worktree archive check. */
-
-export const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
 
 /**
  * Mark as read / Mark as unread, always in its slot: dimmed with the reason when the state or the
@@ -160,6 +160,7 @@ export function WorkspaceMenu({
   const { features } = preferences.values;
   const [error, setError] = useState<string | null>(null);
   const branch = normalizeBranch(workspace.branch);
+  const unavailable = useOnline(workspace.hostId) ? undefined : HOST_OFFLINE;
   const read = workspaceReadItem(workspace, useHasReadChat(reference));
 
   const copy = (text: string, what: string) => {
@@ -253,18 +254,20 @@ export function WorkspaceMenu({
       <MenuItem
         icon={workspace.pinnedAt ? "PinOff" : "Pin"}
         label={workspace.pinnedAt ? "Unpin" : "Pin"}
+        unavailable={unavailable}
         onPress={togglePin}
       />
       <ReadMenuItem item={read} close={close} />
       <MenuItem
         icon="Pencil"
         label="Rename"
+        unavailable={unavailable}
         onPress={() => {
           close();
           onRename();
         }}
       />
-      <MenuItem icon="Tag" label="Labels" submenu onPress={() => setPage("labels")} />
+      <MenuItem icon="Tag" label="Labels" submenu unavailable={unavailable} onPress={() => setPage("labels")} />
       {features.groups ? (
         <MenuItem icon="FolderInput" label="Add to group" submenu onPress={() => setPage("group")} />
       ) : null}
@@ -278,7 +281,7 @@ export function WorkspaceMenu({
         </>
       )}
       <MenuSeparator />
-      <MenuItem icon="Archive" label="Archive" destructive onPress={onArchive} />
+      <MenuItem icon="Archive" label="Archive" destructive unavailable={unavailable} onPress={onArchive} />
       {error ? <MenuNote text={error} error /> : null}
     </MenuCard>
   );
@@ -743,7 +746,7 @@ export function ProjectMenu({
 }: {
   hostId: string;
   viewKey: string;
-  /** One ref per host the header covers; Rename renames each. */
+  /** One ref per host the header covers; Rename and Add to group take each. */
   projects: readonly ProjectRef[];
   name: string;
   close: () => void;
@@ -787,7 +790,7 @@ export function ProjectMenu({
     return (
       <MenuCard>
         <MenuBack title="Add to group" onPress={back} />
-        <GroupPicker items={[{ kind: "project", hostId, viewKey }]} close={close} />
+        <GroupPicker items={projectRefs({ viewKey, projects })} close={close} />
       </MenuCard>
     );
   if (page === "space")
@@ -943,13 +946,20 @@ export function PinnedMenu({ close }: { close: () => void }) {
   );
 }
 
-/** A group header's menu: rename, look, sort, its space, delete. Deleting keeps the items. */
+/** A group header's menu: rename, look, sort, its space, delete. Deleting keeps the items, and asks first when there are any. */
 export function GroupMenu({ group, close }: { group: Group; close: () => void }) {
   const { preferences, colors } = useSidebar();
   const actions = useGroupActions(preferences);
   const ask = useAskName();
-  const [page, setPage] = useState<"root" | "color" | "icon" | "sort" | "space">("root");
+  const [page, setPage] = useState<"root" | "color" | "icon" | "sort" | "space" | "delete">("root");
+  const held = heldByGroup(group);
+  const remove = () => {
+    close();
+    actions.deleteGroup(group.id);
+  };
   const listKey = listKeys.groupItems(group.id);
+  if (page === "delete")
+    return <DeleteConfirm name={group.name} held={held} onDelete={remove} back={() => setPage("root")} />;
   if (page === "sort")
     return (
       <SortPage listKey={listKey} fallback="manual" back={() => setPage("root")} close={close} />
@@ -1005,10 +1015,7 @@ export function GroupMenu({ group, close }: { group: Group; close: () => void })
         icon="Trash2"
         label="Delete"
         destructive
-        onPress={() => {
-          close();
-          actions.deleteGroup(group.id);
-        }}
+        onPress={held.length > 0 ? () => setPage("delete") : remove}
       />
     </MenuCard>
   );

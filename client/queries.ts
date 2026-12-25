@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
-import { useSubscription, type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
+import type { ProjectRef, WorkspaceRef } from "@getpaseo/plugin/client";
 import type { SidebarPreferences } from "../shared/preferences";
 import { NO_PROJECT, NO_PROJECT_NAME } from "../shared/no-project";
-import { pendingPermissions } from "../shared/rpc";
-import type { ChatItem } from "./groups";
+import { chatKey, type ChatItem } from "./groups";
 import type { ProjectFacts, ProjectInput } from "./layout";
 import {
   chatState,
@@ -21,13 +20,14 @@ import {
   labelKey,
   workspaceState,
   type RaisedState,
+  type SortFacts,
   type Workspace,
   type WorkspaceIndicator,
 } from "./model";
 import { useHour } from "./clock";
 import { noProjectRef, type ProjectItem } from "./no-project";
 import type { Ranks } from "./order";
-import type { ProjectDirectory } from "./runtime";
+import { useWaitingChats, type ProjectDirectory } from "./runtime";
 import { useAgents, useProjects, useWorkspaces } from "./source";
 
 /**
@@ -62,7 +62,7 @@ export interface SidebarData {
   chatsByWorkspace: ReadonlyMap<string, readonly ChatItem[]>;
   /** Tree: the parent workspace key of each workspace an agent made, by ref key. */
   parentOf: ReadonlyMap<string, string>;
-  /** Ids of the chats waiting for a permission answer. */
+  /** The chats waiting for a permission answer, by `chatKey`. */
   waiting: ReadonlySet<string>;
   /** The strongest raised state of each workspace's chats, by `raisedKey`; raises its status. */
   raised: ReadonlyMap<string, RaisedState>;
@@ -81,9 +81,44 @@ export interface SidebarData {
   counted: readonly { key: string; title: string | null; items: readonly WorkspaceRef[] }[];
   /** What needs you, latest first, for the Inbox strip; empty with it off. */
   inbox: { workspaces: readonly WorkspaceRef[]; chats: readonly ChatItem[] };
+  /** Every list past all filters, for saving an order without losing the place of what they hide. */
+  whole(): WholeSidebar;
 }
 
-const NONE: ReadonlySet<string> = new Set();
+export interface WholeSidebar {
+  projects: readonly ProjectInput<ProjectItem>[];
+  /** Workspaces, pinned too, by project view key. */
+  rows: ReadonlyMap<string, readonly WorkspaceRef[]>;
+  /** Most recently pinned first. */
+  pinned: readonly WorkspaceRef[];
+  ranks: Ranks;
+}
+
+/** Everything the filters see and hide, from the sort facts each workspace came grouped by. */
+function wholeOf(
+  groups: readonly { key: string; items: readonly WorkspaceRef[] }[],
+): Omit<WholeSidebar, "projects"> {
+  type Facts = SortFacts & { viewKey: string };
+  const all = groups.flatMap((group) => {
+    const facts = JSON.parse(group.key) as Facts;
+    return group.items.map((ref) => ({ ...facts, hostId: ref.hostId, id: ref.id, ref }));
+  });
+  const ranked = (sort: "created" | "lastPrompt") => [...all].sort(compareWorkspaces(sort)).map(({ ref }) => ref);
+  const newest = ranked("created");
+  const viewKeyOf = new Map(all.map((row) => [row.ref.key, row.viewKey]));
+  const rows = new Map<string, WorkspaceRef[]>();
+  for (const ref of newest) {
+    const viewKey = viewKeyOf.get(ref.key)!;
+    rows.set(viewKey, [...(rows.get(viewKey) ?? []), ref]);
+  }
+  const rank = (refs: readonly WorkspaceRef[]) => new Map(refs.map((ref, index) => [ref.key, index]));
+  return {
+    rows,
+    pinned: all.filter((row) => row.pinnedAt).sort(comparePinned).map(({ ref }) => ref),
+    ranks: { newest: rank(newest), recent: rank(ranked("lastPrompt")) },
+  };
+}
+
 const NONE_RAISED: ReadonlyMap<string, RaisedState> = new Map();
 
 /**
@@ -130,19 +165,6 @@ function useRaisedStates(): { raised: ReadonlyMap<string, RaisedState>; expired:
     return marks;
   }, [signature]);
   return { raised, expired };
-}
-
-/** Ids of the chats on this host waiting for a permission answer, from the plugin server. */
-function useWaitingChats(): ReadonlySet<string> {
-  const [waiting, setWaiting] = useState(NONE);
-  useSubscription(pendingPermissions, {}, ({ agents }) =>
-    setWaiting((before) =>
-      before.size === agents.length && agents.every((id) => before.has(id))
-        ? before
-        : new Set(agents),
-    ),
-  );
-  return waiting;
 }
 
 export function useSidebarData(
@@ -192,7 +214,7 @@ export function useSidebarData(
     useMemo(
       () => ({
         where: (agent: PluginAgentSnapshot) => !agent.background,
-        groupBy: (agent: PluginAgentSnapshot) => chatState(agent, waiting.has(agent.id)).indicator,
+        groupBy: (agent: PluginAgentSnapshot) => chatState(agent, waiting.has(chatKey(agent.hostId, agent.id))).indicator,
       }),
       // eslint-disable-next-line react-hooks/exhaustive-deps -- a stale raised state changes the status
       [waiting, raisedExpired],
@@ -283,6 +305,22 @@ export function useSidebarData(
       [unquick, viewKeyOf, raisedOf],
     ),
   );
+  const filtered = hostFilter.length + projectFilter.length + labelFilter.length + quickFilter.length > 0;
+  const everyone = useWorkspaces(
+    useMemo(
+      () => ({
+        where: (w: Workspace) => filtered && (showBackground || !w.background),
+        groupBy: (w: Workspace) =>
+          JSON.stringify({
+            viewKey: viewKeyOf(w),
+            createdAt: w.createdAt,
+            lastPromptAt: w.lastPromptAt,
+            pinnedAt: w.pinnedAt,
+          }),
+      }),
+      [filtered, showBackground, viewKeyOf],
+    ),
+  );
   const treeOn = values.features.tree;
   const childGroups = useWorkspaces(
     useMemo(
@@ -319,8 +357,6 @@ export function useSidebarData(
   const projectRefs = useProjects(
     useMemo(
       () => ({
-        where: (project: { hostId: string }) =>
-          hostFilter.length === 0 || hostFilter.includes(project.hostId),
         // Stock's order: by project key, which is host then folder for a local project, so each
         // machine's projects stay together in folder order.
         orderBy: (
@@ -332,15 +368,16 @@ export function useSidebarData(
           return left < right ? -1 : left > right ? 1 : compareNames(a.displayName, b.displayName);
         },
       }),
-      [hostFilter, directory],
+      [directory],
     ),
   );
 
   return useMemo(() => {
-    const projects: ProjectInput<ProjectItem>[] = [
+    const everyProject: ProjectInput<ProjectItem>[] = [
       ...looseGroups.map((group) => ({ ref: noProjectRef(group.key), viewKey: NO_PROJECT })),
       ...projectRefs.map((ref) => ({ ref, viewKey: directory.viewKey(ref.hostId, ref.id) })),
     ];
+    const projects = everyProject.filter(({ ref }) => hostFilter.length === 0 || hostFilter.includes(ref.hostId));
     const indicators = new Map<string, WorkspaceIndicator>();
     for (const group of statusGroups)
       for (const item of group.items) indicators.set(item.key, group.key as WorkspaceIndicator);
@@ -388,7 +425,16 @@ export function useSidebarData(
     });
     const parentOf = new Map<string, string>();
     for (const group of childGroups) for (const item of group.items) parentOf.set(item.key, group.key);
+    const known = new Map(knownGroups.map((group) => [group.key, group.items]));
+    const ranks = {
+      newest: new Map(byCreated.map((ref, index) => [ref.key, index])),
+      recent: new Map(byRecent.map((ref, index) => [ref.key, index])),
+    };
     return {
+      whole: () => ({
+        projects: everyProject,
+        ...(filtered ? wholeOf(everyone) : { rows: known, pinned, ranks }),
+      }),
       pinned,
       pinnedViewKeys,
       parentOf,
@@ -408,11 +454,8 @@ export function useSidebarData(
           : undefined,
       },
       statusGroups,
-      ranks: {
-        newest: new Map(byCreated.map((ref, index) => [ref.key, index])),
-        recent: new Map(byRecent.map((ref, index) => [ref.key, index])),
-      },
-      known: new Map(knownGroups.map((group) => [group.key, group.items])),
+      ranks,
+      known,
       homes,
       multiHost: hostGroups.length >= 2,
       labels: labelGroups
@@ -440,6 +483,9 @@ export function useSidebarData(
     inboxOn,
     looseGroups,
     projectRefs,
+    hostFilter,
+    filtered,
+    everyone,
     directory,
     statusGroups,
     flat,

@@ -1,4 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
+import { STOCK_MARKS_DARK } from "./ui/tokens";
 
 /**
  * Plugins receive eleven theme colors. The built-in sidebar also uses sidebar surfaces, an extra
@@ -19,6 +20,8 @@ export interface SidebarPalette {
   dot: { success: string; danger: string; warning: string; running: string };
   /** Status words: the mark colours, a step deeper on light themes so 11 px text reads. */
   word: { success: string; danger: string; warning: string; running: string };
+  /** The status line under a row: readable on the open row too, where the marks' colours aren't. */
+  line: { running: string; success: string };
   merged: string;
   /** Text on a solid identity fill, such as a project tile or chip. */
   onIdentity: string;
@@ -203,6 +206,9 @@ export function makePalette(theme: PluginTheme): SidebarPalette {
     borderAccent: v2.borderStrong,
     dot: dark ? DARK_DOTS : LIGHT_DOTS,
     word: dark ? DARK_DOTS : LIGHT_WORDS,
+    line: dark
+      ? { running: STOCK_MARKS_DARK.running, success: DARK_DOTS.success }
+      : { running: "#2b5b9e", success: "#1b653b" },
     merged: dark ? "#a890d5" : "#7347af",
     onIdentity: "#ffffff",
     chevron: "#9ca3af",

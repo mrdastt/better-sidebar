@@ -5,6 +5,7 @@ import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useNow } from "./clock";
 import { useLive, useSidebar } from "./context";
+import { chatKey } from "./groups";
 import { ChecksGlyph, IndicatorGlyph, indicatorColor, ProjectTile } from "./indicators";
 import { LabelLine, useResolvedLabels } from "./label-chip";
 import {
@@ -320,7 +321,7 @@ function CardChat({ chat }: { chat: AgentRef }) {
   const { theme, palette, preferences } = useSidebar();
   const now = useNow();
   const agent = useAgent(chat, undefined, sameSnapshot);
-  const waiting = useLive((live) => live.waiting.has(chat.id));
+  const waiting = useLive((live) => live.waiting.has(chatKey(chat.hostId, chat.id)));
   const usage = useChatUsage(chat.hostId, chat.id);
   if (!agent) return null;
   const state = chatState(agent, waiting);

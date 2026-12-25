@@ -1,3 +1,5 @@
+import { errorText } from "./error-text";
+
 /** The part of Paseo's workspace handle that archives. */
 interface Archivable {
   archive(options?: { force?: boolean }): Promise<{
@@ -18,4 +20,29 @@ export async function archiveWorkspace(handle: Archivable, confirmed = false): P
   if (result.warnings?.length) return result.warnings.map((warning) => warning.message);
   if (result.error) throw new Error(result.error);
   return [];
+}
+
+/** A workspace that was not archived: Paseo's reasons to ask first, or the error it failed with. */
+export interface NotArchived<R> {
+  ref: R;
+  warnings: readonly string[];
+  error: string | null;
+}
+
+/** Archives several at once; the ones that stayed come back, in order. */
+export async function archiveSeveral<R>(
+  refs: readonly R[],
+  handle: (ref: R) => Archivable,
+  confirmed: boolean,
+): Promise<NotArchived<R>[]> {
+  const results = await Promise.all(
+    refs.map(async (ref) => {
+      try {
+        return { ref, warnings: await archiveWorkspace(handle(ref), confirmed), error: null };
+      } catch (error) {
+        return { ref, warnings: [], error: errorText(error) };
+      }
+    }),
+  );
+  return results.filter((result) => result.error !== null || result.warnings.length > 0);
 }
