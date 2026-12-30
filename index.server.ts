@@ -6,12 +6,15 @@ import type {
 import { layoutSettings } from "./shared/preferences";
 import { layoutChanged, syncLabels } from "./shared/rpc";
 import { createSidebarTools, offeredTools } from "./server/agent-tools";
-import { createLabelEngine } from "./server/labels";
+import { createLabelEngine, type PaseoApi } from "./server/labels";
 
 /** Stores the shared layout on this host and keeps its workspace labels in line with the rules. */
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(layoutSettings);
+  // Undefined before Paseo 0.23.
+  const own = server.paseo as PaseoApi | undefined;
   const engine = createLabelEngine({
+    own,
     settings: async () => {
       const state = await settings.read();
       return state.status === "ready"
@@ -21,11 +24,14 @@ export default function contribute(server: PluginServerContext) {
     onError: (error) => console.error("better-sidebar labels:", error),
   });
 
+  // No pass at the start: chats not opened since Paseo started count as closed, so it would take their labels off.
+
   server.handle(syncLabels, ({ clean }, { paseo }) => {
     engine.request(paseo, clean);
     return { ok: true };
   });
 
+  // They only watch: "agent.permission.before" holds up the approval card on Paseo 0.23, so it returns at once and decides nothing.
   const watch = (name: keyof PluginHooks) =>
     server.addHook(name, (async (_payload: never, context: PluginHookContext) => engine.touch(context.paseo)) as never);
   const removers = [

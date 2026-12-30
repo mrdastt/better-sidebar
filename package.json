@@ -1,6 +1,6 @@
 {
   "name": "better-sidebar",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "files": [
     "paseo-plugin.json",
     "icon.svg",
@@ -21,7 +21,7 @@
     "test": "tsx --import ./tests/setup-home.ts --test tests/*.test.ts"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.22.4",
+    "@getpaseo/plugin": "0.23.1",
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^22.20.5",
     "@types/react": "~19.2.0",

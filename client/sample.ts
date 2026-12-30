@@ -166,6 +166,9 @@ export function makeSample(now: number): Sample {
       parentAgentId: null,
       labels: {},
       metadata: {},
+      lastUsage: null,
+      sessionMetrics: [],
+      pendingPermissions: [],
     };
   });
   return {

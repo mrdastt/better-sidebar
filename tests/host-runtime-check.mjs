@@ -16,7 +16,7 @@ const needs = {
   "the store's global": /"__paseoHostRuntimeStore"/,
   "store.getClient(serverId)": /getClient\((\w+)\)\{return this\.controllers\.get\(\1\)/,
   "client.markWorkspaceUnread": /async markWorkspaceUnread\(/,
-  "client.clearWorkspaceAttention(one id)": /async clearWorkspaceAttention\((\w+)\)\{[\s\S]{0,400}?workspaceId:\1,/,
+  "client.clearWorkspaceAttention(one id)": /async clearWorkspaceAttention\((\w+)(?:,\w+=\{\})?\)\{[\s\S]{0,400}?workspaceId:\1,/,
   "client.clearAgentAttention": /async clearAgentAttention\(/,
   "client.renameProject": /async renameProject\(/,
   "client.removeProject": /async removeProject\(\w+,\w+\)\{[\s\S]{0,400}?"project\.remove\.request"/,

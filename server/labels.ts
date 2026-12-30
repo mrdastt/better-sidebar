@@ -105,13 +105,18 @@ async function apply(paseo: PaseoApi, workspace: WorkspaceFacts, desired: string
  */
 export function createLabelEngine(options: {
   settings: () => Promise<LabelSettings | null>;
+  /**
+   * The plugin's own connection (Paseo 0.23 and later), used for every pass: there, the one of an RPC
+   * ends with its handler. Without it the last one seen is kept, which older hosts leave open.
+   */
+  own?: PaseoApi;
   onError?: (error: unknown) => void;
   /** Wait before a pass; about two seconds by default. */
   delayMs?: number;
 }) {
   const delayMs = options.delayMs ?? DEBOUNCE_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let paseo: PaseoApi | undefined;
+  let paseo = options.own;
   let clean = false;
   let running: Promise<void> = Promise.resolve();
   /** A whole pass with nothing switched on is done: no label of ours is left, so later ones have nothing to do. */
@@ -150,14 +155,14 @@ export function createLabelEngine(options: {
   }
 
   function schedule(api: PaseoApi, removeAll: boolean, delay: number) {
-    paseo = api;
+    const used = (paseo = options.own ?? api);
     clean = clean || removeAll;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
       const wipe = clean;
       clean = false;
-      running = running.then(() => pass(api, wipe)).catch((error) => options.onError?.(error));
+      running = running.then(() => pass(used, wipe)).catch((error) => options.onError?.(error));
     }, delay);
   }
 
@@ -170,7 +175,7 @@ export function createLabelEngine(options: {
     request(api: PaseoApi, removeAll: boolean) {
       schedule(api, removeAll, removeAll ? 0 : delayMs);
     },
-    /** The last API seen, so a settings change can run without an event of its own. */
+    /** The API to use, so a settings change can run without an event of its own. */
     get api() {
       return paseo;
     },

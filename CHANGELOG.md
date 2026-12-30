@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- Fixed: on Paseo 0.23, labels set by your rules and the automatic labels could stay as they were after you changed a rule or chose Remove automatic labels.
+
 ## 0.12.0
 
 - The text of the status line under a row is gray again, with only its icon in color. To color the whole line, choose All in color under Look > Rows > Status line.
